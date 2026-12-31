@@ -416,6 +416,24 @@ export class StageRenderer {
   readonly weather = new WeatherSystem();
   private scene: Office3D | null = null;
   private use3D = true;
+  private autoWalk = typeof window === 'undefined' || !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+  get canAutoWalk(): boolean {
+    const input = this.lastInput;
+    return !!input && !input.replay?.isReplay && !input.timelapseActive &&
+      !input.gitTheater?.isActive() && !input.customBackground;
+  }
+
+  get autoWalkEnabled(): boolean {
+    return this.autoWalk;
+  }
+
+  toggleAutoWalk(): void {
+    this.autoWalk = !this.autoWalk;
+    if (this.lastInput) this.update(this.lastInput);
+    this.onCameraChange?.();
+  }
+
   private lastInput: StageRenderInput | null = null;
   private lastViewport: ViewportTransform | null = null;
   private lastStageViewport: StageViewport | null = null;
@@ -629,8 +647,10 @@ export class StageRenderer {
 
   update(input: StageRenderInput): void {
     const wasAvailable = this.supports3D;
+    const walksAvailable = this.canAutoWalk;
+    if (this.lastInput?.motion !== input.motion) this.lastInput?.motion.setOfficeLife(null);
     this.lastInput = input;
-    if (wasAvailable !== this.supports3D) this.onCameraChange?.();
+    if (wasAvailable !== this.supports3D || walksAvailable !== this.canAutoWalk) this.onCameraChange?.();
     const locale = input.locale ?? 'en';
     const theme = this.getThemeConfig(input.themeId, locale);
     const displayTs = this.resolveDisplayTimestampMs(input);
@@ -638,6 +658,8 @@ export class StageRenderer {
     const weatherKind = resolveWeatherKind(input.weatherMode ?? 'auto', phase, input.themeId);
     this.weather.syncKind(weatherKind, theme.designSize);
     input.motion.setLocale(locale);
+    const canWalk = this.autoWalk && this.canAutoWalk;
+    input.motion.setOfficeLife(canWalk ? (this.is3D ? '3d' : 'illustrated') : null);
     input.motion.syncLayout(input.snapshot, theme, input.customDeskPositions);
     if (this.camera.followBotId) {
       this.syncFollowTarget(input, theme.designSize, false);
@@ -770,7 +792,7 @@ export class StageRenderer {
         return true;
       }
     }
-    return idleCount >= 2 && !input.replay?.isReplay;
+    return (idleCount >= 2 || (this.autoWalk && this.canAutoWalk && idleCount === 1)) && !input.replay?.isReplay;
   }
 
   private shouldAnimate(input: StageRenderInput): boolean {
@@ -802,11 +824,12 @@ export class StageRenderer {
     return this.hasAmbientIdleAnimation(input);
   }
 
-  private ensureAnimationLoopIfNeeded(): void {
+  private ensureAnimationLoopIfNeeded(frameTime?: number): void {
     if (this.destroyed || !this.lastInput) return;
     if (this.shouldAnimate(this.lastInput)) {
       if (this.rafId === null) {
-        this.lastFrameMs = performance.now();
+        // Keep render time in the delta while an animation is in progress.
+        this.lastFrameMs = frameTime ?? performance.now();
         this.rafId = requestAnimationFrame(this.frameLoop);
       }
     } else if (this.rafId !== null) {
@@ -861,7 +884,7 @@ export class StageRenderer {
       this.lastIdleAnimRenderMs = nowMs;
       this.renderNow();
     }
-    this.ensureAnimationLoopIfNeeded();
+    this.ensureAnimationLoopIfNeeded(nowMs);
   };
 
   hitTestBoss(clientX: number, clientY: number): boolean {
@@ -943,13 +966,14 @@ export class StageRenderer {
     if (botId && this.onMoveBot) {
       const desk = this.lastInput.motion.layout.botDesks.get(botId);
       if (!desk) return;
+      const pose = this.lastInput.motion.actorPose(`bot:${botId}`, [desk.x, desk.y]);
       this.dragCandidate = {
         botId,
         pointerId: ev.pointerId,
         startClientX: ev.clientX,
         startClientY: ev.clientY,
-        startDesignX: desk.x,
-        startDesignY: desk.y,
+        startDesignX: pose.outing ? pose.footX : desk.x,
+        startDesignY: pose.outing ? pose.footY : desk.y,
         isDragging: false,
         currentPos: { x: desk.x, y: desk.y },
       };
@@ -1388,7 +1412,7 @@ export class StageRenderer {
       if (isDraggingBot) {
         yBobPx = -8 * vt.scale;
       } else if (pose.isWalking) {
-        yBobPx = pose.yBobPx;
+        yBobPx = pose.yBobPx * (pose.outing ? vt.scale : 1);
       } else if (bot.status.kind === 'Working') {
         yBobPx = (this.animTick + idx) % 2 === 0 ? -1.5 : 1.5;
       } else if (bot.status.kind === 'NeedsOwner') {
@@ -1434,7 +1458,8 @@ export class StageRenderer {
       actors.push({
         botId: bot.id,
         seat,
-        mirror: seat && !customAvatarUrl ? mirrorSprite(charId, seat.facing) : false,
+        mirror: !customAvatarUrl && (seat ? mirrorSprite(charId, seat.facing)
+          : !!pose.outing && mirrorSprite(charId, pose.facing === 'Left' ? 'left' : 'right')),
         footX: pose.footX + xShakePx,
         footY: pose.footY,
         zBias: isDraggingBot ? 10 : 0,

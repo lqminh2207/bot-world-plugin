@@ -435,6 +435,11 @@ const broadcastBar = new BroadcastBarController({
   onDropToy: (kind) => handleDropPetToy(kind),
   onExit: () => void exitBroadcastMode().catch(() => {}),
 });
+const autoWalkBtn = el('button', {
+  type: 'button',
+  className: 'bw-hud-btn',
+  onClick: () => renderer.toggleAutoWalk(),
+}, svgIcon('paw', 13)) as HTMLButtonElement;
 const view3DBtn = el('button', {
   type: 'button',
   className: 'bw-hud-btn',
@@ -487,6 +492,7 @@ const cameraHud = el(
   'div',
   { className: 'bw-camera-hud bw-camera-hud-compact' },
   view3DBtn,
+  autoWalkBtn,
   zoomOutBtn,
   zoomResetBtn,
   zoomInBtn,
@@ -2276,6 +2282,11 @@ function updateStageOverlayLabel(): void {
 
 function updateCameraHud(locale: UiLocale): void {
   const s = tStrings(locale);
+  autoWalkBtn.disabled = !renderer.canAutoWalk;
+  autoWalkBtn.classList.toggle('bw-hud-btn-active', renderer.canAutoWalk && renderer.autoWalkEnabled);
+  autoWalkBtn.setAttribute('aria-pressed', String(renderer.canAutoWalk && renderer.autoWalkEnabled));
+  autoWalkBtn.setAttribute('aria-label', s.autoWalk);
+  setTooltip(autoWalkBtn, renderer.canAutoWalk ? s.autoWalk : s.autoWalkUnavailable);
   view3DBtn.disabled = !renderer.supports3D;
   view3DBtn.classList.toggle('bw-hud-btn-active', renderer.is3D);
   view3DBtn.setAttribute('aria-pressed', String(renderer.is3D));

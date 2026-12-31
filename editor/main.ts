@@ -540,6 +540,11 @@ const expandOfficeBtn = el('button', {
   className: 'bw-hud-btn bw-expand-office',
   onClick: () => setExpandedOffice(!stageWrap.classList.contains('bw-office-expanded')),
 }, '⛶') as HTMLButtonElement;
+const autoWalkBtn = el('button', {
+  type: 'button',
+  className: 'bw-hud-btn',
+  onClick: () => renderer.toggleAutoWalk(),
+}, svgIcon('paw', 13)) as HTMLButtonElement;
 const view3DBtn = el('button', {
   type: 'button',
   className: 'bw-hud-btn',
@@ -592,6 +597,7 @@ const cameraHud = el(
   { className: 'bw-camera-hud' },
   expandOfficeBtn,
   view3DBtn,
+  autoWalkBtn,
   zoomOutBtn,
   zoomResetBtn,
   zoomInBtn,
@@ -2477,6 +2483,11 @@ function updateCameraHud(locale: UiLocale): void {
   expandOfficeBtn.setAttribute('aria-label', label);
   expandOfficeBtn.setAttribute('aria-expanded', String(expanded));
   setTooltip(expandOfficeBtn, label, expanded ? 'Esc' : undefined);
+  autoWalkBtn.disabled = !renderer.canAutoWalk;
+  autoWalkBtn.classList.toggle('bw-hud-btn-active', renderer.canAutoWalk && renderer.autoWalkEnabled);
+  autoWalkBtn.setAttribute('aria-pressed', String(renderer.canAutoWalk && renderer.autoWalkEnabled));
+  autoWalkBtn.setAttribute('aria-label', s.autoWalk);
+  setTooltip(autoWalkBtn, renderer.canAutoWalk ? s.autoWalk : s.autoWalkUnavailable);
   view3DBtn.disabled = !renderer.supports3D;
   view3DBtn.classList.toggle('bw-hud-btn-active', renderer.is3D);
   view3DBtn.setAttribute('aria-pressed', String(renderer.is3D));

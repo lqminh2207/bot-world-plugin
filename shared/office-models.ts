@@ -1,3 +1,4 @@
+import type { OutingPose } from './office-life.ts';
 import { faceMaterial } from './office-faces.ts';
 import type { AtmospherePhase, CharacterId, DeskPropId, ThemeId } from '../src/types.ts';
 import type { OfficeGL } from './office-gl.ts';
@@ -287,7 +288,8 @@ export function petModel(
   seated: boolean,
   work: boolean,
   time: number,
-  walk: boolean
+  walk: boolean,
+  outing?: OutingPose
 ): void {
   const c = fur[id],
     owl = id === 'ddochi',
@@ -301,8 +303,11 @@ export function petModel(
     robot = id === 'worker_helper',
     beaver = id === 'iac',
     penguin = id === 'personal_assist';
-  const base = seated ? SEAT_Y / PET_SCALE : 7;
-  const bob = walk ? Math.abs(Math.sin(time * 8)) * 6 : Math.sin(time * 2.6) * 1.3;
+  const gesture = outing?.gesture;
+  const jump = gesture === 'cheer' ? Math.max(0, Math.sin(time * 6)) * 15 : 0;
+  const base = seated ? SEAT_Y / PET_SCALE : 7 + (outing?.lift ?? 0) * (SEAT_Y / PET_SCALE - 7) + jump;
+  const stride = outing?.stride ?? time * 8;
+  const bob = walk ? Math.abs(Math.sin(stride)) * 6 : Math.sin(time * 2.6) * 1.3;
   const head = base + 76 + bob;
   const scarf = llama || bear ? 0xaf3352 : cat ? 0xb64886 : raccoon ? 0x935033 : 0x24627c;
   g.add('shadow', 0, seated ? base + 2 : 1, 0, 38, 1, 33, ink, -0.55);
@@ -325,7 +330,7 @@ export function petModel(
   g.add('ball', 0, base + 24 + bob, 12, 23, 23, 16, penguin ? 0xff9975 : cream);
   g.add('ball', 0, base + 43 + bob, 0, 31, 8, 29, scarf);
   for (const side of [-1, 1]) {
-    const swing = walk ? Math.sin(time * 8) * side : 0;
+    const swing = walk ? Math.sin(stride) * side : 0;
     g.add(
       'ball',
       side * 15,
@@ -341,6 +346,24 @@ export function petModel(
     if (seated) {
       g.add('ball', side * 23, base + 41 + tap, 29, 10, 9, 16, c);
       g.add('ball', side * 19, base + 46 + tap, 46, 10, 8, 10, owl || penguin ? c : cream);
+    } else if (gesture === 'coffee') {
+      const sip = 5 * Math.sin(time * 3);
+      g.add('ball', side * 14, base + 32 + sip, 34, 10, 10, 12, c);
+      g.add('ball', side * 10, base + 33 + sip, 43, 8, 8, 8, cream);
+      if (side === 1) {
+        g.add('tube', 0, base + 34 + sip, 44, 10, 10, 10, 0xffba57);
+        g.add('tube', 0, base + 44 + sip, 44, 10.5, 1, 10.5, cream);
+        g.add('tube', 0, base + 45 + sip, 44, 8, 1, 8, 0x774833);
+        for (let i = 0; i < 3; i++) {
+          const t = (time * 0.8 + i / 3) % 1;
+          g.add('ball', Math.sin(t * 9) * 3, base + 50 + sip + t * 17, 46, 1.8 - t, 3 - 2 * t, 1, cream);
+        }
+      }
+    } else if (gesture === 'cheer' || (gesture === 'wave' && side === -outing!.side)) {
+      const wave = Math.sin(time * 9);
+      g.add('ball', side * 34, base + 34, 19, 11, 16, 11, c, 0, -side * 0.58);
+      g.add('ball', side * (42 + wave * 5), base + 46 + 3 * wave, 22, 11, 12, 11, cream);
+      g.add('ball', side * (42 + wave * 5), base + 46 + 3 * wave, 32, 5, 5, 2, 0xff9898);
     } else g.add('ball', side * 28, base + 19, 15 - swing * 9, 10, 11, 10, c);
     if (!robot) g.add('ball', side * 8, base + 41 + bob, 29, 9, 7, 5, scarf, 0, side * 0.33);
     if (fox || cat || raccoon || llama || owl) {

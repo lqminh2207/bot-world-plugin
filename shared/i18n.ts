@@ -346,6 +346,8 @@ export type UiDictionary = {
   followButtonTitle: string;
   expandOffice: string;
   restoreOffice: string;
+  autoWalk: string;
+  autoWalkUnavailable: string;
   office3D: string;
   office3DUnavailable: string;
   zoomInTitle: string;
@@ -932,6 +934,8 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
     followButtonTitle: 'Toggle follow cam on selected bot [F]',
     expandOffice: 'Expand office',
     restoreOffice: 'Restore office layout',
+    autoWalk: 'Let idle pets walk and meet friends',
+    autoWalkUnavailable: 'Pet walks are available in live and demo offices with built-in backgrounds.',
     office3D: 'Toggle 3D · Drag to rotate, Shift + drag to pan when zoomed. Reset zoom to restore the view.',
     office3DUnavailable: '3D needs WebGL2 and built-in artwork. Exit Git Theater to use it.',
     zoomInTitle: 'Zoom in',
@@ -1625,6 +1629,8 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
     followButtonTitle: '선택한 봇 카메라 추적 전환 [F]',
     expandOffice: '사무실 확대',
     restoreOffice: '기본 레이아웃으로 복원',
+    autoWalk: '쉬는 펫들이 산책하고 친구 만나기',
+    autoWalkUnavailable: '기본 배경을 사용하는 라이브 및 데모 사무실에서 산책할 수 있어요.',
     office3D: '3D 전환 · 드래그로 회전, 확대 후 Shift + 드래그로 이동, 줌 초기화로 시점 복원',
     office3DUnavailable: '3D에는 WebGL2와 기본 이미지가 필요합니다. Git 극장을 종료하세요.',
     zoomInTitle: '확대',
@@ -1811,18 +1817,18 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
     shortcutHighFive: '가까운 봇과 하이파이브 (산책 중)',
     shortcutHandCoffee: '가까운 봇에게 커피 건네기 (산책 중)',
     banterPairs: [
+      { a: '세미콜론 보신 분?', b: '머그컵 뒤에 숨어 있네요!' },
       { a: '커피 한 잔 하실래요?', b: '아이스 아메리카노요!' },
       { a: '테스트 다 통과했나요?', b: '방금 올그린 떴어요!' },
-      { a: '잠깐 스트레칭 타임!', b: '어깨 펴고 다시 달려요!' },
-      { a: '세미콜론 보신 분?', b: '머그컵 뒤에 숨어 있네요!' },
+      { a: '간식 시간 다가오나요?', b: '쿠키 한 조각 어때요!' },
       { a: '오늘 빌드 상태 어때요?', b: '지금까지 아주 순조로워요!' },
+      { a: '잠깐 스트레칭 타임!', b: '어깨 펴고 다시 달려요!' },
+      { a: '오늘도 화이팅입니다!', b: '차근차근 마무리해 봐요!' },
+      { a: '캐시가 따뜻하게 데워졌어요.', b: '오후 작업하기 딱 좋네요!' },
       { a: '린트 경고 0건 달성!', b: '액자에 걸어 둬야겠네요!' },
       { a: '러버덕 상담 필요하세요?', b: '언제든 들어드릴게요!' },
-      { a: '캐시가 따뜻하게 데워졌어요.', b: '오후 작업하기 딱 좋네요!' },
       { a: '깔끔한 배포 완료!', b: '다 같이 하이파이브!' },
       { a: '로파이 음악 틀까요?', b: '잔잔한 볼륨 좋아요!' },
-      { a: '간식 시간 다가오나요?', b: '쿠키 한 조각 어때요!' },
-      { a: '오늘도 화이팅입니다!', b: '차근차근 마무리해 봐요!' },
     ],
     notifyNeedsYouTitle: (botName) => `Bot World: ${botName} 결정 대기`,
     notifyNeedsYouBody: (prompt) => prompt || '승인 또는 응답이 필요합니다.',
@@ -2316,6 +2322,8 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
     followButtonTitle: '切换镜头跟随当前选中机器人 [F]',
     expandOffice: '放大办公室',
     restoreOffice: '恢复办公室布局',
+    autoWalk: '让空闲的宠物散步、与伙伴互动',
+    autoWalkUnavailable: '仅在使用内置背景的实时办公室和演示办公室中可用。',
     office3D: '切换 3D · 拖动旋转，放大后按 Shift 拖动平移，重置缩放即可恢复视角。',
     office3DUnavailable: '3D 需要 WebGL2 和内置素材。请退出 Git 剧场。',
     zoomInTitle: '放大画布',

@@ -16,6 +16,7 @@ import {
 } from '../src/types.ts';
 import { type ThemeConfig, deskPosition } from './assets-catalog.ts';
 import { localSnapshot } from './filter.ts';
+import { OfficeLife, type OutingPose, type LifeMode } from './office-life.ts';
 import { tStrings } from './i18n.ts';
 
 export const MAX_CONCURRENT_WALKERS = 8;
@@ -278,6 +279,7 @@ export type ActorPose = {
   facing: Facing;
   carryProp: CarryProp | null;
   isWalking: boolean;
+  outing?: OutingPose;
 };
 
 export type Rect = [number, number, number, number];
@@ -626,6 +628,7 @@ export class StageLayout {
 export class MotionDirector {
   layout = new StageLayout();
   private layoutFingerprint = '';
+  private seatingFingerprint = '';
   private layoutTheme: ThemeConfig | null = null;
   private activeWalks: ActiveWalk[] = [];
   private actorQueues = new Map<string, QueuedMotion[]>();
@@ -645,6 +648,18 @@ export class MotionDirector {
   private rngSeed = 0x9e3779b9;
   locale: UiLocale = 'en';
   banterEnabled = true;
+  private readonly life = new OfficeLife();
+
+  setOfficeLife(mode: LifeMode | null): void {
+    if (this.life.configure(this.banterEnabled ? mode : null)) this.clearBanter();
+  }
+
+  private clearBanter(): void {
+    this.pendingBanterReply = null;
+    this.bubbles = this.bubbles.filter((b) => b.banterPairIdx === undefined);
+    this.banterCooldownSecs = 14;
+  }
+
   private banterCooldownSecs = 14;
   private pendingBanterReply: {
     actorKey: string;
@@ -695,8 +710,14 @@ export class MotionDirector {
           .map(([id, p]) => `${id}:${p.x},${p.y}`)
           .join(';')
       : '';
-    const fp = `${theme.id}|${theme.designSize.join('x')}|${snapshot.botOrder.join(',')}|${Object.keys(snapshot.bots).length}|${workerKeys}|${customFp}`;
+    const seats = `${theme.id}|${theme.designSize.join('x')}|${snapshot.botOrder.join(',')}|${Object.keys(snapshot.bots).length}|${customFp}`;
+    const fp = `${seats}|${workerKeys}`;
     if (this.layoutTheme !== theme || this.layoutFingerprint !== fp) {
+      if (this.layoutTheme !== theme || this.seatingFingerprint !== seats) {
+        this.life.reset();
+        this.clearBanter();
+      }
+      this.seatingFingerprint = seats;
       this.layoutTheme = theme;
       this.layout = StageLayout.fromSnapshot(snapshot, theme, customDeskPositions);
       this.layoutFingerprint = fp;
@@ -704,6 +725,7 @@ export class MotionDirector {
   }
 
   clearTransients(): void {
+    this.life.reset();
     this.activeWalks = [];
     this.actorQueues.clear();
     this.actorQueueOrder = [];
@@ -725,6 +747,7 @@ export class MotionDirector {
 
   hasActiveAnimations(): boolean {
     return (
+      this.life.active ||
       this.activeWalks.length > 0 ||
       this.actorQueues.size > 0 ||
       this.flyingProps.length > 0 ||
@@ -965,6 +988,21 @@ export class MotionDirector {
     }
 
     if (this.banterEnabled) {
+      if (this.life.enabled) {
+        const wasActive = this.life.active;
+        this.life.step(dt, snapshot, this.layout, theme.id,
+          (id) => this.actorQueues.has('bot:' + id) ||
+            this.activeWalks.some(w => w.actorKey === 'bot:' + id) ||
+            this.bubbles.some(b => b.anchorActorKey === 'bot:' + id && b.banterPairIdx === undefined),
+          (a, b, gesture) => {
+            // Use the coffee and stretching lines for their matching gestures.
+            const lines = gesture === 'coffee' ? [1] : gesture === 'cheer' ? [5] : [0, 3, 6, 9, 11];
+            this.startBanter(a, b, lines[Math.floor(this.nextRand() * lines.length)]);
+          });
+        if (wasActive && (!this.life.active || this.bubbles.some(
+          b => b.banterPairIdx !== undefined && b.anchorActorKey && !this.life.pose(b.anchorActorKey)?.outing?.gesture
+        ))) this.clearBanter();
+      }
       this.stepBanter(dt, snapshot);
     }
   }
@@ -979,7 +1017,9 @@ export class MotionDirector {
         const reply = this.pendingBanterReply;
         this.pendingBanterReply = null;
         const botId = reply.actorKey.startsWith('bot:') ? reply.actorKey.slice(4) : '';
-        if (botId && Object.hasOwn(snapshot.bots, botId)) {
+        if (botId && snapshot.bots[botId]?.status.kind === 'Idle' &&
+          (!this.life.enabled || this.life.pose(reply.actorKey)?.outing?.gesture) &&
+          !this.bubbles.some(b => b.anchorActorKey === reply.actorKey && b.banterPairIdx === undefined)) {
           const pair = pairs[reply.pairIdx % pairs.length];
           const text = `💬 ${pair.b}`;
           this.pushBubble(
@@ -999,6 +1039,7 @@ export class MotionDirector {
       return;
     }
 
+    if (this.life.enabled) return;
     const idleBots: BotState[] = [];
     const orderedIds =
       snapshot.botOrder.length > 0
@@ -1023,17 +1064,19 @@ export class MotionDirector {
     const idxA = Math.floor(this.nextRand() * idleBots.length);
     let idxB = Math.floor(this.nextRand() * (idleBots.length - 1));
     if (idxB >= idxA) idxB += 1;
-    const botA = idleBots[idxA];
-    const botB = idleBots[idxB];
-    const deskA = this.layout.botDesks.get(botA.id);
-    const deskB = this.layout.botDesks.get(botB.id);
-    if (!deskA || !deskB) return;
+    this.startBanter(idleBots[idxA].id, idleBots[idxB].id, Math.floor(this.nextRand() * pairs.length));
+  }
 
-    const pairIdx = Math.floor(this.nextRand() * pairs.length);
+  private startBanter(a: string, b: string, pairIdx: number): void {
+    const pairs = tStrings(this.locale).banterPairs;
+    const deskA = this.layout.botDesks.get(a);
+    const deskB = this.layout.botDesks.get(b);
+    if (!deskA || !deskB || !pairs.length || this.bubbles.length > MAX_BUBBLES - 2) return;
+    pairIdx %= pairs.length;
     const pair = pairs[pairIdx];
     const textA = `💬 ${pair.a}`;
     this.pushBubble(
-      `bot:${botA.id}`,
+      `bot:${a}`,
       [deskA.x, deskA.y],
       textA,
       textA,
@@ -1045,7 +1088,7 @@ export class MotionDirector {
       'a'
     );
     this.pendingBanterReply = {
-      actorKey: `bot:${botB.id}`,
+      actorKey: `bot:${b}`,
       fallbackPos: [deskB.x, deskB.y],
       pairIdx,
       delaySecs: 1.6,
@@ -1065,6 +1108,8 @@ export class MotionDirector {
         isWalking: true,
       };
     }
+    const outing = this.life.pose(actorKey);
+    if (outing) return outing;
     return {
       footX: defaultPos[0],
       footY: defaultPos[1],
@@ -1102,6 +1147,8 @@ export class MotionDirector {
         const pos = currentWalkPos(walk);
         return [pos.x, pos.y];
       }
+      const outing = this.life.pose(bubble.anchorActorKey);
+      if (outing) return [outing.footX, outing.footY];
       if (bubble.anchorActorKey.startsWith('bot:')) {
         const bid = bubble.anchorActorKey.slice(4);
         const desk = this.layout.botDesks.get(bid);

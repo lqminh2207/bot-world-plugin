@@ -44,6 +44,14 @@ The opening camera follows the isometric artwork for each theme. Spare chairs re
 
 Drag empty space to orbit and tilt. Use the wheel or **+** and **−** to zoom. Hold **Shift** while dragging to pan a zoomed view. Click a pet or its name to select it. In the editor, dragging a pet in 3D moves its workstation. Both views share saved desk coordinates.
 
+## Pet walks
+
+Use the **paw button** next to **3D** in the panel or editor to toggle automatic walks for that view. Walks start enabled unless your system requests reduced motion.
+
+In a live or demo office, idle local pets can take a solo break or meet a friend. They exchange short, scripted lines. The 3D view also shows waves, coffee breaks and cheers. These animations never send messages to agents or change their tasks. Work takes priority, and pets with active workers stay at their desks.
+
+Walks pause during replay, time-lapse and Git History Theater. They use the furniture layouts of the four built-in backgrounds.
+
 ## Complete Keyboard Shortcuts
 
 All shortcuts work outside text inputs in both the Sidebar Panel and `.botworld` Office Board (`Space` applies to `.botworld` Replay; `WASD` / `Arrow` keys apply while Owner Avatar Roaming is active).

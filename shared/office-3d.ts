@@ -162,10 +162,19 @@ export class Office3D {
         true
       );
       const angle = seat.angle + 0.18 * Math.sin(Math.PI / 4 - seat.angle);
-      groupAt(px, pz, petScale, atDesk ? angle : pose.facing === 'Left' ? -1.1 : 1.1);
+      const outing = atDesk ? undefined : pose.outing;
+      groupAt(px, pz, petScale, atDesk ? angle : (outing?.yaw ?? (pose.facing === 'Left' ? -1.1 : 1.1)));
       g.dim = dim ? 0.36 : 1;
       g.gray = bot.machine?.reachable === false || bot.status.kind === 'Paused';
-      petModel(g, character, atDesk, bot.status.kind === 'Working', time + index++ * 0.57, !atDesk);
+      petModel(
+        g,
+        character,
+        atDesk,
+        bot.status.kind === 'Working',
+        time + index++ * 0.57,
+        !atDesk && !outing?.gesture,
+        outing
+      );
       if (pose.carryProp) g.add('box', 0, 46, 42, 32, 22, 8, 0xffcc77);
       const [sx, sy] = screen(px, pz, atDesk ? 100 * scale : 83 * petScale);
       const size = vt.scale * orbit.fit * petScale;
