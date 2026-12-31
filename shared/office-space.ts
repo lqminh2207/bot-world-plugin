@@ -9,7 +9,15 @@ export const SEAT_Y = 38;
 export const PET_SCALE = 0.78;
 export const DESK_Y = 67;
 export const warmTheme = (id: ThemeId) => id === 'cozy_cafe' || id === 'startup_office';
-export const roomSize = (id: ThemeId) => (warmTheme(id) ? 1100 : 1070);
+export const originalSize = (id: ThemeId) => (warmTheme(id) ? 1100 : 1070);
+export const floorFactor = (id: ThemeId, count: number) =>
+  count > roomSeats(id).length ? Math.sqrt(3) : 1.45;
+export const roomSize = (id: ThemeId, count = 1) => originalSize(id) * floorFactor(id, count);
+export const cafeTables: readonly [number, number][] = [
+  [612, 460],
+  [869, 705],
+  [869, 926],
+];
 const layouts = new WeakMap<ThemeConfig, Map<number, ThemeConfig>>();
 export type Seat = { x: number; z: number; angle: number; round?: boolean; withReturn?: boolean };
 const right = Math.PI / 2;
@@ -79,26 +87,79 @@ export function roomSeats(theme: ThemeId): readonly Seat[] {
   return theme === 'cozy_cafe' ? cafe : theme === 'startup_office' ? startup : business;
 }
 
-export function deskScale(count: number, theme: ThemeId): number {
-  if (count <= roomSeats(theme).length) return 1;
-  const cols = Math.ceil(Math.sqrt(count * 1.14));
-  return Math.min(1, 708 / (cols * 151), 656 / (Math.ceil(count / cols) * 150));
+// Move each cluster as a unit, keeping paired tabletops and chairs together.
+// The illustrated rooms continue using the original coordinates.
+function spreadSeat(s: Seat, theme: ThemeId): Seat {
+  const centers = warmTheme(theme)
+    ? s.round
+      ? cafeTables
+      : [
+          [243, 800],
+          [263, 412],
+          [556, 800],
+          [865, 784],
+        ]
+    : [
+        [298, 375],
+        [476, 754],
+        [838, 444],
+        [816, 745],
+      ];
+  const distance = ([x, z]: number[]) => Math.hypot(s.x - x, s.z - z);
+  const [x, z] = centers.reduce((best, c) => (distance(c) < distance(best) ? c : best));
+  const extra = floorFactor(theme, 1) - 1;
+  return { ...s, x: s.x + extra * x, z: s.z + extra * z };
 }
-const largePlans = new Map<string, readonly Seat[]>();
+
+// Four desks form a pod. Reserve perimeter space for meeting rooms, the
+// coffee counter and the entrance, and leave corridors between pods.
+function podGrid(count: number, theme: ThemeId) {
+  const size = roomSize(theme, count);
+  const pods = Math.ceil(count / 4);
+  const cols = Math.ceil(Math.sqrt(pods)),
+    rows = Math.ceil(pods / cols);
+  const left = warmTheme(theme) ? 130 : 290,
+    top = 340;
+  const width = (size - left - 122) / cols,
+    depth = (size - top - 125) / rows;
+  const scale = Math.min(1, width / 360, depth / 365);
+  return { cols, rows, left, top, width, depth, scale, pods };
+}
+
+export function podCenter(count: number, theme: ThemeId, pod: number) {
+  const { cols, rows, left, top, width, depth, scale, pods } = podGrid(count, theme);
+  const row = Math.floor(pod / cols),
+    col = pod % cols;
+  const rowCols = row === rows - 1 ? pods - row * cols : cols;
+  const x = left + (col + 0.5 + (cols - rowCols) / 2) * width;
+  const z = top + (row + 0.5) * depth;
+  const across = Math.min(Math.min(width, depth) * 0.2, 88 * scale);
+  const along = Math.min(Math.min(width, depth) * 0.211, 109 * scale);
+  return { x, z, across, along, scale, sideways: (row + col) % 2 === 1 };
+}
+
+export function deskScale(count: number, theme: ThemeId): number {
+  return count <= roomSeats(theme).length ? 1 : podGrid(count, theme).scale;
+}
+const plans = new Map<string, readonly Seat[]>();
 export function seatPlan(theme: ThemeId, count: number): readonly Seat[] {
-  if (count <= roomSeats(theme).length) return roomSeats(theme);
-  const key = theme + ':' + count;
-  const cached = largePlans.get(key);
+  const standard = count <= roomSeats(theme).length;
+  const key = theme + ':' + (standard ? 0 : count);
+  const cached = plans.get(key);
   if (cached) return cached;
-  const cols = Math.ceil(Math.sqrt(count * 1.14)),
-    rows = Math.ceil(count / cols);
-  const seats = Array.from({ length: count }, (_, i) =>
-    seat(
-      (warmTheme(theme) ? 144 : 280) + (((i % cols) + 0.5) * 708) / cols,
-      310 + ((Math.floor(i / cols) + 0.5) * 656) / rows
-    )
-  );
-  largePlans.set(key, seats);
+  let seats: Seat[];
+  if (standard) seats = roomSeats(theme).map((s) => spreadSeat(s, theme));
+  else {
+    seats = Array.from({ length: count }, (_, i) => {
+      const pod = podCenter(count, theme, Math.floor(i / 4));
+      const across = (i % 2 ? 1 : -1) * pod.across;
+      const along = (i % 4 < 2 ? -1 : 1) * pod.along - 23 * pod.scale;
+      return pod.sideways
+        ? seat(pod.x + along, pod.z - across, right)
+        : seat(pod.x + across, pod.z + along);
+    });
+  }
+  plans.set(key, seats);
   return seats;
 }
 
@@ -107,11 +168,12 @@ export function officeTheme(theme: ThemeConfig, count: number): ThemeConfig {
   const cache = layouts.get(theme) ?? new Map<number, ThemeConfig>();
   const existing = cache.get(capacity);
   if (existing) return existing;
-  const size = roomSize(theme.id),
+  const size = roomSize(theme.id, capacity),
+    factor = floorFactor(theme.id, capacity),
     warm = warmTheme(theme.id);
   const project = (x: number, z: number) => ({
-    x: Math.round((x * 13760) / size) / 10,
-    y: Math.round((z * 7680) / size) / 10,
+    x: Math.round((x * 137600) / size) / 100,
+    y: Math.round((z * 76800) / size) / 100,
   });
   const botDesks = seatPlan(theme.id, capacity).map(({ x, z, angle }, slot): BotDeskSlot => {
     const d = deskScale(capacity, theme.id) * (Math.abs(angle) === right ? 70 : 57);
@@ -128,9 +190,9 @@ export function officeTheme(theme: ThemeConfig, count: number): ThemeConfig {
     ...theme,
     raidAnchor: [1210, 155],
     botDesks,
-    bossDesk: { ...theme.bossDesk, ...(warm ? project(272, 153) : project(242, 147)) },
-    automationBoard: { ...theme.automationBoard, ...project(30, warm ? 710 : 535) },
-    officeDoor: { ...theme.officeDoor, ...project(size - 25, warm ? 466 : 604) },
+    bossDesk: { ...theme.bossDesk, ...(warm ? project(272 * factor, 153) : project(242 * factor, 147)) },
+    automationBoard: { ...theme.automationBoard, ...project(30, size - (warm ? 390 : 535)) },
+    officeDoor: { ...theme.officeDoor, ...project(size - 25, (warm ? 466 : 604) * factor) },
   };
   cache.set(capacity, room);
   layouts.set(theme, cache);
@@ -141,6 +203,8 @@ export class Orbit {
   yaw = DEFAULT_YAW;
   pitch = DEFAULT_PITCH;
   theme: ThemeId = 'cozy_cafe';
+  count = 1;
+  illustrated = false;
 
   reset(): void {
     this.yaw = DEFAULT_YAW;
@@ -152,14 +216,25 @@ export class Orbit {
     this.pitch = Math.max(0.18, Math.min(1.32, this.pitch + dy * 0.006));
   }
 
+  get factor() {
+    return this.illustrated ? 1 : floorFactor(this.theme, this.count);
+  }
   get size() {
-    return roomSize(this.theme);
+    return originalSize(this.theme) * this.factor;
   }
   get elevation() {
-    return (warmTheme(this.theme) ? 142 : 67) * Math.min(1, 0.5 / Math.sin(this.pitch));
+    const elevation = warmTheme(this.theme) ? 142 : 67;
+    return (
+      (this.count > roomSeats(this.theme).length ? 50 : elevation * this.factor) *
+      Math.min(1, 0.5 / Math.sin(this.pitch))
+    );
   }
   get fit(): number {
-    return Math.min(Math.SQRT2 * 0.73, 0.54 / Math.sin(this.pitch));
+    const dense = this.count > roomSeats(this.theme).length;
+    return (
+      Math.min(Math.SQRT2 * (dense ? 0.664 : 0.73), (dense ? 0.462 : 0.54) / Math.sin(this.pitch)) /
+      this.factor
+    );
   }
   toWorld(x: number, z: number): [number, number] {
     return [(x * this.size) / 1376, (z * this.size) / 768];

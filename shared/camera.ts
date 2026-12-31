@@ -2,7 +2,7 @@ import { isSafeKey, type WorldSnapshot } from '../src/types.ts';
 import { orderedSnapshotBotIds } from './filter.ts';
 
 export const MIN_CAMERA_ZOOM = 1.0;
-export const MAX_CAMERA_ZOOM = 2.6;
+export const MAX_CAMERA_ZOOM = 4;
 export const FOCUS_SPOTLIGHT_ZOOM = 1.65;
 export const FOLLOW_CAM_MIN_ZOOM = 1.5;
 export const CAMERA_ZOOM_STEP = 0.25;

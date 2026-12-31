@@ -115,8 +115,8 @@ function board(g: OfficeGL, x: number, cafe: boolean, small: boolean): void {
   }
 }
 
-function manager(g: OfficeGL, cafe: boolean): void {
-  g.group(272, 153);
+function manager(g: OfficeGL, cafe: boolean, factor: number): void {
+  g.group(272 * factor, 153);
   g.add('shadow', 2, 1, 0, 162, 1, 83, walnut, -0.53);
   for (const s of [-1, 1]) {
     g.add('box', s * 78, 35, 0, 7, 66, 68, iron);
@@ -241,8 +241,8 @@ function patisserie(g: OfficeGL): void {
   g.add('box', -129, 108, 4, 8, 20, 6, iron);
   g.add('soft', -129, 119, 4, 42, 26, 6, 0x544744);
 }
-function bar(g: OfficeGL, cafe: boolean): void {
-  g.group(908, 63);
+function bar(g: OfficeGL, cafe: boolean, extra: number): void {
+  g.group(908 + extra, 63);
   counter(g, 0, 303);
   g.add('soft', -107, 116, 0, 55, 58, 47, 0xfbe0ce);
   g.add('box', -107, 106, 24, 50, 33, 8, iron);
@@ -259,7 +259,7 @@ function bar(g: OfficeGL, cafe: boolean): void {
   g.add('box', 99, 89, 0, 60, 2, 39, 0x746b69);
   g.add('tube', 99, 102, -24, 3, 15, 3, iron);
   g.add('box', 99, 117, -15, 5, 5, 22, iron);
-  g.group(890, 235);
+  g.group(890 + extra, 235);
   counter(g, 0, 243);
   g.add('soft', 0, 113, 0, 80, 51, 43, iron);
   g.add('box', 0, 119, 23, 72, 12, 4, 0xbd9987);
@@ -273,7 +273,7 @@ function bar(g: OfficeGL, cafe: boolean): void {
   }
   cup(g, 76, 87, 5);
   if (cafe) {
-    g.group(679, 235);
+    g.group(679 + extra, 235);
     counter(g, -29, 235);
     patisserie(g);
   }
@@ -308,8 +308,9 @@ function tiles(g: OfficeGL, x: number, z: number, cols: number, rows: number): v
     }
 }
 
-function nook(g: OfficeGL): void {
-  g.group(519, 161);
+function nook(g: OfficeGL, factor: number): void {
+  const offset = 519 * (factor - 1);
+  g.group(519 + offset, 161);
   g.add('box', 0, 0.7, 0, 262, 1, 238, 0xe1ba91);
   g.add('box', 0, 1.4, 0, 253, 0.7, 227, 0xffe8bd);
   for (let j = -6; j <= 6; j++) g.add('box', 0, 2, j * 17, 254, 0.4, 2, 0xe4b88d);
@@ -320,7 +321,7 @@ function nook(g: OfficeGL): void {
     [478, 211, -0.6, 0xe3b17d],
     [583, 106, 1.6, 0xffcd91],
   ]) {
-    g.group(x, z, 1, a);
+    g.group(x + offset, z, 1, a);
     g.add('shadow', 0, 2.5, 0, 84, 1, 64, walnut, -0.56);
     g.add('head', 0, 23, 0, 49, 23, 46, c);
     g.add('ball', 0, 38, -22, 38, 34, 27, c);
@@ -329,8 +330,8 @@ function nook(g: OfficeGL): void {
   }
 }
 
-function entrance(g: OfficeGL, cafe: boolean): void {
-  g.group(1100, 466, 1, quarter);
+function entrance(g: OfficeGL, cafe: boolean, orbit: Orbit): void {
+  g.group(orbit.size, 466 * orbit.factor, 1, quarter);
   const frame = cafe ? oak : iron;
   g.add('box', 0, -6, 116, 187, 12, 232, 0xc2b8ac);
   g.add('box', 0, 1, -40, 187, 2, 80, 0x897873);
@@ -355,14 +356,16 @@ function entrance(g: OfficeGL, cafe: boolean): void {
   for (const s of [-1, 1]) g.add('box', -46 + s * 9, 141, 12, 1.6, 27, 2, walnut, 0, s * 0.84);
 }
 function walls(g: OfficeGL, cafe: boolean, phase: AtmospherePhase, orbit: Orbit): void {
+  const { size, factor } = orbit,
+    extra = size - 1100;
   const wall = () => {
-    g.add('box', 550, 163, -10, 1100, 326, 20, cafe ? rooms.cozy_cafe.wall : 0xba6b4f, 3);
-    g.add('box', 550, 324, -6, 1110, 15, 32, walnut);
-    g.add('box', 550, 10, 0, 1100, 20, 10, oak);
-    for (const x of [7, 1093]) g.add('box', x, 161, 3, 15, 322, 21, walnut);
+    g.add('box', size / 2, 163, -10, size, 326, 20, cafe ? rooms.cozy_cafe.wall : 0xba6b4f, 3);
+    g.add('box', size / 2, 324, -6, size + 10, 15, 32, walnut);
+    g.add('box', size / 2, 10, 0, size, 20, 10, oak);
+    for (const x of [7, size - 7]) g.add('box', x, 161, 3, 15, 322, 21, walnut);
   };
   if (Math.sin(orbit.yaw) > 0) {
-    g.group(0, 1100, 1, quarter);
+    g.group(0, size, 1, quarter);
     wall();
     board(g, 390, cafe, false);
     if (cafe) board(g, 639, true, true);
@@ -371,26 +374,29 @@ function walls(g: OfficeGL, cafe: boolean, phase: AtmospherePhase, orbit: Orbit)
       arch(g, 1007, phase, false);
     }
     arch(g, 812, phase, cafe);
-    festoon(g, 193, 5);
+    for (let x = cafe ? 1020 : 1210; x < size - 85; x += 202) arch(g, x, phase, cafe);
+    festoon(g, 193, Math.floor((size - 193) / 180));
     basket(g, 172);
     if (cafe) basket(g, 960);
   }
   if (Math.cos(orbit.yaw) > 0) {
     g.group();
     wall();
-    arch(g, 559, phase, cafe);
+    for (let x = 559; x < size - 350; x += 213) arch(g, x, phase, cafe);
     if (cafe) {
       arch(g, 309, phase, true);
-      festoon(g, 40, 4);
+      festoon(g, 40, Math.floor((size - 390) / 180));
     } else {
-      for (const x of [181, 339]) g.add('box', x, 168, 10, 4, 60, 5, 0xffe2a3, 1);
-      for (const y of [138, 198]) g.add('box', 260, y, 10, 160, 4, 5, 0xffe2a3, 1);
+      for (const x of [260 * factor - 79, 260 * factor + 79])
+        g.add('box', x, 168, 10, 4, 60, 5, 0xffe2a3, 1);
+      for (const y of [138, 198]) g.add('box', 260 * factor, y, 10, 160, 4, 5, 0xffe2a3, 1);
     }
-    for (const x of [425, 695]) {
+    for (const x of [cafe ? 425 : 185, 695 + extra]) {
       g.add('box', x, 162, 4, 25, 322, 25, walnut);
       g.add('box', x, 162, 17, 19, 322, 5, oak);
       basket(g, x);
     }
+    g.group(extra, 0);
     g.add('box', 887, 265, 20, 320, 6, 9, iron);
     for (const x of [771, 860, 947, 1030]) {
       g.add('tube', x, 255, 20, 6, 11, 6, iron);
@@ -410,10 +416,12 @@ function walls(g: OfficeGL, cafe: boolean, phase: AtmospherePhase, orbit: Orbit)
 
 export function warmRoom(g: OfficeGL, theme: ThemeId, phase: AtmospherePhase, orbit: Orbit): void {
   const cafe = theme === 'cozy_cafe';
+  const { size, factor } = orbit,
+    extra = size - 1100;
   walls(g, cafe, phase, orbit);
   if (cafe) {
-    tiles(g, 0, 588, 6, 8);
-    tiles(g, 460, 0, 10, 5);
+    tiles(g, 0, size - 704, 8, 11);
+    tiles(g, 460 + extra, 0, 10, 5);
     // Corner glazing behind the owner desk, including a short return.
     for (const [x, z, a] of [
       [79, 155, 0],
@@ -425,21 +433,21 @@ export function warmRoom(g: OfficeGL, theme: ThemeId, phase: AtmospherePhase, or
       for (const i of [-1, 0, 1]) g.add('box', 72 * i, 134, 0, 7, 268, 10, walnut);
       for (const y of [8, 74, 266]) g.add('box', 0, y, 0, 150, 9, 15, walnut);
     }
-  } else nook(g);
+  } else nook(g, factor);
   g.group();
   const pot = cafe ? 0xcc754e : paper;
   for (const [x, z, k] of [
-    [100, 979, 74],
-    [67, 590, 54],
+    [100, size - 121, 74],
+    [67, 590 * factor, 54],
     [76, 226, 67],
-    [701, 51, 72],
-    [1051, 653, 76],
+    [701 + extra, 51, 72],
+    [size - 49, 653 * factor, 76],
   ]) {
     plant(g, x, z, 2, k, pot);
   }
   if (cafe) plant(g, 420, 58, 0, 49, pot);
   else plant(g, 122, 59, 0, 75, pot);
-  manager(g, cafe);
-  bar(g, cafe);
-  entrance(g, cafe);
+  manager(g, cafe, factor);
+  bar(g, cafe, extra);
+  entrance(g, cafe, orbit);
 }

@@ -6,6 +6,8 @@ import {
   DESK_Y,
   SEAT_Y,
   PET_SCALE,
+  cafeTables,
+  podCenter,
   warmTheme,
   roomSeats,
   type Orbit,
@@ -32,10 +34,11 @@ export function roomModel(
   g.group(half, half);
   g.add('box', 0, -14, 0, size, 22, size, warm ? 0x744332 : p.trim);
   if (warm) {
-    const w = size / 38;
-    for (let i = 0; i < 38; i++) {
+    const planks = Math.ceil(size / 29),
+      w = size / planks;
+    for (let i = 0; i < planks; i++) {
       const shift = (i * 97) % 360;
-      for (let j = 0; j < 5; j++) {
+      for (let j = 0; j <= Math.ceil(size / 360); j++) {
         const start = Math.max(0, 360 * j - shift),
           end = Math.min(size, 360 * (j + 1) - shift);
         if (end <= start) break;
@@ -54,12 +57,8 @@ export function roomModel(
     }
     warmRoom(g, theme, phase, orbit);
     if (theme === 'cozy_cafe' && count <= roomSeats(theme).length) {
-      for (const [x, z] of [
-        [612, 460],
-        [869, 705],
-        [869, 926],
-      ]) {
-        g.group(x, z);
+      for (const [x, z] of cafeTables) {
+        g.group(x * orbit.factor, z * orbit.factor);
         for (let i = 0; i < 4; i++) g.add('box', 0, 5, 0, 86, 7, 7, ink, 0, 0, (i * Math.PI) / 4);
         g.add('tube', 0, 32, 0, 7, 31, 7, ink);
         g.add('tube', 0, 18, 0, 12, 9, 12, ink);
@@ -72,9 +71,10 @@ export function roomModel(
       }
     }
   } else {
-    const tile = size / 12;
-    for (let i = 0; i < 12; i++)
-      for (let j = 0; j < 12; j++)
+    const tiles = Math.ceil(size / 90),
+      tile = size / tiles;
+    for (let i = 0; i < tiles; i++)
+      for (let j = 0; j < tiles; j++)
         g.add(
           'box',
           -half + (i + 0.5) * tile,
@@ -86,6 +86,23 @@ export function roomModel(
           p.floor - ((i + j) % 2) * 0x030405
         );
     coolRoom(g, theme, phase, orbit);
+  }
+  // In the large room each desk island has its own inlaid floor border.
+  if (count > roomSeats(theme).length) {
+    const neon = theme === 'cyber_ops';
+    const trim = neon ? 0x55d9ed : warm ? 0xbe864e : 0x64738c;
+    for (let i = 0; i < Math.ceil(count / 4); i++) {
+      const pod = podCenter(count, theme, i);
+      g.group(pod.x, pod.z, 1, pod.sideways ? Math.PI / 2 : 0);
+      const w = pod.across + 75 * pod.scale,
+        d = pod.along + 70 * pod.scale;
+      for (const side of [-1, 1]) {
+        g.add('box', side * w, 0.44, 0, 2, 0.25, d * 2, trim, neon ? 1 : 0);
+        g.add('box', 0, 0.44, side * d, 2 * w, 0.25, 2, trim, neon ? 1 : 0);
+        for (const end of [-1, 1])
+          g.add('box', side * w, 0.7, end * d, 7, 0.3, 7, trim, neon ? 1 : 0, 0, Math.PI * 0.25);
+      }
+    }
   }
 }
 

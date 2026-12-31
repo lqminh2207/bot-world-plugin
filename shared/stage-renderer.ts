@@ -72,7 +72,7 @@ import {
 } from './motion.ts';
 import type { OwnerRipple } from './owner-avatar.ts';
 import { Office3D } from './office-3d.ts';
-import { officeTheme } from './office-space.ts';
+import { deskScale, officeTheme } from './office-space.ts';
 import { SEAT_HEIGHT, clipFurniture, floorDepth, mirrorSprite, propPosition, seatAt, snapToSeat } from './room-depth.ts';
 import { stuckAlertByBotMap } from './watchdog.ts';
 import { WeatherSystem, resolveWeatherKind } from './weather.ts';
@@ -650,6 +650,10 @@ export class StageRenderer {
     const walksAvailable = this.canAutoWalk;
     if (this.lastInput?.motion !== input.motion) this.lastInput?.motion.setOfficeLife(null);
     this.lastInput = input;
+    if (this.scene && this.is3D) {
+      this.scene.orbit.theme = input.themeId;
+      this.scene.orbit.count = Object.keys(input.snapshot.bots).length;
+    }
     if (wasAvailable !== this.supports3D || walksAvailable !== this.canAutoWalk) this.onCameraChange?.();
     const locale = input.locale ?? 'en';
     const theme = this.getThemeConfig(input.themeId, locale);
@@ -686,7 +690,7 @@ export class StageRenderer {
     const desk = input.motion.layout.botDesks.get(fid);
     if (!desk) return;
     const pose = input.motion.actorPose(`bot:${fid}`, [desk.x, desk.y]);
-    const [x, y] = this.is3D ? this.scene!.orbit.project(pose.footX, pose.footY, 95)
+    const [x, y] = this.is3D ? this.scene!.orbit.project(pose.footX, pose.footY, 95 * deskScale(this.scene!.orbit.count, this.scene!.orbit.theme))
       : [pose.footX, pose.footY - 22];
     this.camera.updateFollowTarget(x, y, designSize, immediate);
   }
@@ -697,9 +701,13 @@ export class StageRenderer {
     if (!desk) return false;
     const theme = this.getThemeConfig(this.lastInput.themeId, this.lastInput.locale ?? 'en');
     const pose = this.lastInput.motion.actorPose(`bot:${botId}`, [desk.x, desk.y]);
-    const [x, y] = this.is3D ? this.scene!.orbit.project(pose.footX, pose.footY, 95)
+    const [x, y] = this.is3D ? this.scene!.orbit.project(pose.footX, pose.footY, 95 * deskScale(this.scene!.orbit.count, this.scene!.orbit.theme))
       : [pose.footX, pose.footY - 22];
-    this.camera.focusWorldPoint(x, y, FOCUS_SPOTLIGHT_ZOOM, theme.designSize, {
+    const zoom = this.is3D
+      ? Math.max(this.camera.targetZoom, FOCUS_SPOTLIGHT_ZOOM * this.scene!.orbit.factor /
+        deskScale(this.scene!.orbit.count, this.scene!.orbit.theme))
+      : FOCUS_SPOTLIGHT_ZOOM;
+    this.camera.focusWorldPoint(x, y, zoom, theme.designSize, {
       botId,
     });
     if (this.camera.followBotId && this.camera.followBotId !== botId) {
@@ -896,6 +904,14 @@ export class StageRenderer {
     return x >= rx && x <= rx + rw && y >= ry && y <= ry + rh;
   }
 
+  private setHoveredBot(id: string | null): void {
+    if (this.scene && this.scene.hoveredBotId !== id) {
+      this.scene.hoveredBotId = id;
+      if (this.is3D) this.renderNow();
+    }
+    this.onHoverBot?.(id);
+  }
+
   private findHitBotId(clientX: number, clientY: number): string | null {
     const rect = this.canvas.getBoundingClientRect();
     const x = clientX - rect.left;
@@ -928,6 +944,11 @@ export class StageRenderer {
   }
 
   private readonly handleDoubleClick = (ev: MouseEvent): void => {
+    if (this.is3D && !this.lastInput?.ownerAvatar?.roaming) {
+      const id = this.findHitBotId(ev.clientX, ev.clientY);
+      if (id) this.focusBot(id);
+      return;
+    }
     if (!this.onDoubleClickFloor || !this.lastInput?.ownerAvatar?.roaming) return;
     const norm = this.screenClientToNormalized(ev.clientX, ev.clientY);
     if (norm) {
@@ -1020,7 +1041,7 @@ export class StageRenderer {
           const [sx, sy] = orbit.project(this.dragCandidate.startDesignX, this.dragCandidate.startDesignY);
           const [x, y] = orbit.floor(sx + dxDesign, sy + dyDesign);
           this.dragCandidate.currentPos = clampDeskCoordinate({
-            x: Math.max(232, Math.min(1144, x)), y: Math.max(180, Math.min(608, y)),
+            x: Math.max(100, Math.min(1276, x)), y: Math.max(140, Math.min(700, y)),
           });
         } else this.dragCandidate.currentPos = clampDeskCoordinate({
           x: Math.round(this.dragCandidate.startDesignX + dxDesign),
@@ -1054,7 +1075,7 @@ export class StageRenderer {
 
     if (this.hitTestBoss(ev.clientX, ev.clientY) && this.onStrikeBoss) {
       this.canvas.style.cursor = 'pointer';
-      this.onHoverBot?.(null);
+      this.setHoveredBot(null);
       return;
     }
 
@@ -1066,7 +1087,7 @@ export class StageRenderer {
       : this.is3D || this.camera.isZoomed()
         ? 'grab'
         : 'default';
-    this.onHoverBot?.(hovered);
+    this.setHoveredBot(hovered);
   };
 
   private readonly handlePointerUp = (ev: PointerEvent): void => {
@@ -1148,7 +1169,7 @@ export class StageRenderer {
       this.renderNow();
     }
     this.canvas.style.cursor = 'default';
-    this.onHoverBot?.(null);
+    this.setHoveredBot(null);
   };
 
   private readonly handleWheel = (ev: WheelEvent): void => {

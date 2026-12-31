@@ -1,7 +1,15 @@
 import type { ThemeId, WorldSnapshot } from '../src/types.ts';
 import type { ActorPose, StageLayout } from './motion.ts';
 import { botHasActiveWorker } from './filter.ts';
-import { Orbit, deskScale, seatPlan, roomSeats, warmTheme } from './office-space.ts';
+import {
+  Orbit,
+  deskScale,
+  seatPlan,
+  roomSeats,
+  warmTheme,
+  cafeTables,
+  originalSize,
+} from './office-space.ts';
 
 export type LifeMode = '3d' | 'illustrated';
 export type Gesture = 'wave' | 'coffee' | 'cheer';
@@ -24,36 +32,34 @@ const dist = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 function furniture(theme: ThemeId, layout: StageLayout, mode: LifeMode, orbit: Orbit): Rect[] {
   const warm = warmTheme(theme),
     cafe = theme === 'cozy_cafe';
+  const { size, factor } = orbit;
+  const extra = size - originalSize(theme);
   const rects: Rect[] = warm
     ? [
-        [0, 0, 388, 216],
-        [cafe ? 528 : 765, 188, 1018, 282],
-        [746, 0, 1070, 116],
-        [0, 535, 98, 640],
-        [42, 934, 148, 1034],
-        [1010, 611, 1090, 696],
-        [1030, 354, 1100, 550],
+        [0, 0, 272 * factor + 116, 216],
+        [(cafe ? 528 : 765) + extra, 188, 1018 + extra, 282],
+        [746 + extra, 0, 1070 + extra, 116],
+        [0, 590 * factor - 55, 98, 590 * factor + 50],
+        [42, 934 + extra, 148, 1034 + extra],
+        [1010 + extra, 653 * factor - 42, 1090 + extra, 653 * factor + 43],
+        [1030 + extra, 466 * factor - 112, size, 466 * factor + 84],
       ]
     : [
-        [0, 0, 505, 272],
-        [0, 735, 268, 1070],
-        [790, 251, 1060, 274],
-        [516, 0, 1032, 162],
-        [1048, 430, 1070, 773],
-        [990, 972, 1070, 1070],
+        [0, 0, 505 + 242 * (factor - 1), 272],
+        [0, 735 + extra, 268, size],
+        [790 + extra, 251, 1060 + extra, 274],
+        [516 + extra, 0, 1032 + extra, 162],
+        [1048 + extra, 604 * factor - 174, size, 604 * factor + 169],
+        [990 * factor, 972 * factor, size, size],
       ];
-  if (theme === 'startup_office') rects.push([398, 20, 640, 265]);
+  if (theme === 'startup_office') rects.push([519 * factor - 121, 20, 519 * factor + 121, 265]);
   const count = layout.botDesks.size;
-  if (cafe && count <= roomSeats(theme).length) {
-    for (const [x, z] of [
-      [612, 460],
-      [869, 705],
-      [869, 926],
-    ])
-      rects.push([x - 60, z - 60, x + 60, z + 60]);
+  if (cafe && (mode === 'illustrated' || count <= roomSeats(theme).length)) {
+    for (const [x, z] of cafeTables)
+      rects.push([x * factor - 60, z * factor - 60, x * factor + 60, z * factor + 60]);
   }
-  const k = deskScale(count, theme);
-  const plan = seatPlan(theme, count);
+  const k = mode === '3d' ? deskScale(count, theme) : 1;
+  const plan = mode === '3d' ? seatPlan(theme, count) : roomSeats(theme);
   for (const s of plan) {
     if (mode === '3d') {
       const half = 23 * k;
@@ -67,7 +73,7 @@ function furniture(theme: ThemeId, layout: StageLayout, mode: LifeMode, orbit: O
     const w = (Math.abs(dx) > 0.5 ? 30 : 71) * k,
       h = (Math.abs(dx) > 0.5 ? 71 : 30) * k;
     rects.push([x - w, z - h, x + w, z + h]);
-    if (s.withReturn) rects.push([674, 801, 733, 885]);
+    if (s.withReturn) rects.push([s.x - 99, s.z - 30, s.x - 40, s.z + 54]);
   }
   if (mode === '3d')
     for (const d of layout.botDesks.values()) {
@@ -231,26 +237,24 @@ export class OfficeLife {
     if (!this.mode || !ids.length) return;
     const orbit = this.orbit;
     orbit.theme = theme;
-    this.scale = deskScale(layout.botDesks.size, theme);
+    orbit.illustrated = this.mode === 'illustrated';
+    orbit.count = orbit.illustrated ? 1 : layout.botDesks.size;
+    this.scale = deskScale(orbit.count, theme);
     const k = this.scale;
     const world = (x: number, y: number): Point =>
       this.mode === '3d' ? orbit.toWorld(x, y) : orbit.toWorld(...orbit.floor(x, y + 34));
     const blocks = furniture(theme, layout, this.mode, orbit);
     const homes = new Map<string, Point>();
     for (const [id, d] of layout.botDesks) homes.set(id, world(d.x, d.y));
-    const spots = stops[theme];
-    const dense = layout.botDesks.size > roomSeats(theme).length;
+    const dense = orbit.count > roomSeats(theme).length;
     const choices: Point[] = dense
-      ? warmTheme(theme)
-        ? [
-            [940, 520],
-            [945, 755],
-          ]
-        : [
-            [190, 515],
-            [170, 375],
-          ]
-      : spots;
+      ? [
+          [orbit.size - 95, orbit.size * 0.69],
+          [orbit.size * 0.48, orbit.size - 65],
+          [155, orbit.size * 0.44],
+          [160, orbit.size * 0.27],
+        ]
+      : stops[theme].map(([x, z]) => [x * orbit.factor, z * orbit.factor]);
     const pair = ids.length > 1 && this.turn % 4 !== 3;
     const guests = Array.from({ length: pair ? 2 : 1 }, (_, i) => ids[(this.turn + i) % ids.length]);
     for (let j = 0; j < choices.length; j++) {

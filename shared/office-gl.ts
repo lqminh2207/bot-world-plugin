@@ -10,8 +10,9 @@ type Shape = 'box' | 'soft' | 'head' | 'ball' | 'tube' | 'cone' | 'shadow' | 'gl
 const SHADOW_SIZE = 1024;
 // Orthographic light projection. Keep the room in one fixed map as the camera orbits.
 const LIGHT_SPACE = `
+uniform vec2 room;
 vec3 lightSpace(vec3 p){
-  vec2 uv = (p.xz-vec2(550.,550.)+p.y*vec2(.52,-.32))/vec2(780.,700.);
+  vec2 uv = (p.xz-vec2(room.x)+p.y*vec2(.52,-.32))/(room.x+vec2(205.,175.));
   return vec3(uv, (140.-p.y)/200.);
 }`;
 const VERTEX = `
@@ -24,7 +25,7 @@ layout(location=4) in vec4 tint;
 layout(location=5) in vec4 rotation;
 uniform vec4 camera;
 uniform vec4 viewport;
-uniform vec2 pixels, room;
+uniform vec2 pixels;
 out vec3 n, world, local;
 flat out vec4 material;
 void main(){
@@ -55,7 +56,7 @@ void main(){
   vec2 screen = viewport.xy + viewport.z * (vec2(688.,384.) +
      viewport.w * vec2(side, distance*camera.z + (room.y-world.y)*camera.w));
   gl_Position = vec4(screen / pixels * vec2(2.,-2.) + vec2(-1.,1.),
-    -(distance*camera.w + world.y*camera.z)/1200.,1.);
+    -(distance*camera.w + world.y*camera.z)/1900.,1.);
 #endif
 }`;
 
@@ -247,6 +248,7 @@ export class OfficeGL {
   private readonly gl: WebGL2RenderingContext;
   private readonly shadowBuffer: WebGLFramebuffer;
   private readonly shadowProgram: WebGLProgram;
+  private readonly shadowRoom: WebGLUniformLocation | null;
   private readonly depthMap: WebGLTexture;
   private readonly faces: WebGLTexture;
   private readonly program: WebGLProgram;
@@ -264,6 +266,7 @@ export class OfficeGL {
     this.canvas = canvas;
     this.gl = gl;
     this.shadowProgram = createProgram(gl, true);
+    this.shadowRoom = gl.getUniformLocation(this.shadowProgram, 'room');
     this.depthMap = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.depthMap);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHADOW_SIZE, SHADOW_SIZE);
@@ -403,6 +406,7 @@ export class OfficeGL {
     }
     // Upload once for both the light and camera passes.
     gl.useProgram(this.shadowProgram);
+    gl.uniform2f(this.shadowRoom, orbit.size / 2, orbit.elevation);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowBuffer);
     gl.viewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
     gl.clear(gl.DEPTH_BUFFER_BIT);

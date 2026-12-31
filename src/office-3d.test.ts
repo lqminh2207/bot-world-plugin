@@ -2,7 +2,17 @@ import { assert, describe, test } from 'orca/testing';
 import { getThemeConfig } from '../shared/assets-catalog.ts';
 import { createDemoOfficeSession } from '../shared/demo-office.ts';
 import { MotionDirector } from '../shared/motion.ts';
-import { DESK_Y, SEAT_Y, Orbit, deskScale, officeTheme, seatPlan } from '../shared/office-space.ts';
+import {
+  DESK_Y,
+  SEAT_Y,
+  Orbit,
+  deskScale,
+  officeTheme,
+  seatPlan,
+  originalSize,
+  roomSize,
+  roomSeats,
+} from '../shared/office-space.ts';
 import { faceMaterial } from '../shared/office-faces.ts';
 import { THEME_IDS, VALID_CHARACTER_IDS } from './types.ts';
 
@@ -14,6 +24,29 @@ describe('3D office', () => {
         const tile = faceMaterial(id, blinking) - 10;
         assert.ok(tile >= 0 && tile < 4 * 6 && !tiles.has(tile));
         tiles.add(tile);
+      }
+    }
+  });
+
+  test('larger floors have room for full-size workstations and a clear aisle between pods', () => {
+    for (const id of THEME_IDS) {
+      const n = roomSeats(id).length;
+      assert.ok((roomSize(id, n) / originalSize(id)) ** 2 >= 2);
+      assert.ok(Math.abs((roomSize(id, n + 1) / originalSize(id)) ** 2 - 3) < 1e-6);
+      for (const count of [24, 32, 48]) {
+        assert.equal(deskScale(count, id), 1);
+        const plan = seatPlan(id, count);
+        assert.equal(plan.length, count);
+        const orbit = new Orbit();
+        orbit.theme = id;
+        orbit.count = count;
+        const desks = officeTheme(getThemeConfig(id), count).botDesks;
+        for (const d of desks) {
+          const [x, y] = orbit.project(d.x, d.y, 100);
+          assert.ok(x > 35 && x < 1341 && y > 42 && y < 726);
+          const [a, b] = orbit.floor(...orbit.project(d.x, d.y));
+          assert.ok(Math.hypot(a - d.x, b - d.y) < 1e-6);
+        }
       }
     }
   });
@@ -69,7 +102,7 @@ describe('3D office', () => {
   test('workstations fit the floor without overlap and do not mutate the illustrated theme', () => {
     for (const id of THEME_IDS) {
       const source = getThemeConfig(id);
-      for (const count of [1, 2, 3, 4, 8, 9, 14, 15, 16, 18, 19, 24, 45, 128]) {
+      for (let count = 1; count <= 128; count++) {
         const room = officeTheme(source, count);
         assert.equal(officeTheme(source, count), room);
         assert.notEqual(room, source);
@@ -77,6 +110,7 @@ describe('3D office', () => {
         const scale = deskScale(count, id);
         const orbit = new Orbit();
         orbit.theme = id;
+        orbit.count = count;
         const plan = seatPlan(id, count);
         assert.ok(plan.length >= count);
         const footprints = room.botDesks.map((desk) => {
@@ -98,9 +132,14 @@ describe('3D office', () => {
         });
         for (const [i, f] of footprints.entries()) {
           assert.ok(f.x >= f.w && f.z >= f.h && f.x + f.w <= orbit.size && f.z + f.h <= orbit.size);
-          for (const other of footprints.slice(0, i)) {
+          for (let j = 0; j < i; j++) {
+            const other = footprints[j];
+            const separateGroups =
+              count > roomSeats(id).length && Math.floor(i / 4) !== Math.floor(j / 4);
+            const clearance = separateGroups ? 72 * scale : 0;
             assert.ok(
-              Math.abs(f.x - other.x) >= f.w + other.w || Math.abs(f.z - other.z) >= f.h + other.h
+              Math.abs(f.x - other.x) >= f.w + other.w + clearance ||
+                Math.abs(f.z - other.z) >= f.h + other.h + clearance
             );
           }
         }

@@ -34,6 +34,7 @@ type Hit = { botId: string; rect: Rect };
 
 export class Office3D {
   readonly orbit = new Orbit();
+  hoveredBotId: string | null = null;
   private readonly g: OfficeGL;
 
   static create(onLost: () => void): Office3D | null {
@@ -75,6 +76,7 @@ export class Office3D {
       orbit = this.orbit;
     orbit.theme = themeId;
     const count = layout.botDesks.size;
+    orbit.count = count;
     const scale = deskScale(count, themeId);
     const seats = seatPlan(themeId, count);
     const petScale = scale * PET_SCALE;
@@ -178,7 +180,7 @@ export class Office3D {
       if (pose.carryProp) g.add('box', 0, 46, 42, 32, 22, 8, 0xffcc77);
       const [sx, sy] = screen(px, pz, atDesk ? 100 * scale : 83 * petScale);
       const size = vt.scale * orbit.fit * petScale;
-      const radius = Math.max(12, 49 * size);
+      const radius = Math.max(count > 18 ? 6 : 10, 49 * size);
       const machine = bot.machine
         ? visibleMachine(bot.machine, input.redactMode, input.locale ?? 'en')
         : null;
@@ -280,20 +282,25 @@ export class Office3D {
     labels.sort((a, b) => a.depth - b.depth);
     const hits: Hit[] = labels.map((label) => ({ botId: label.id, rect: label.rect }));
     const occupied: Rect[] = labels.map((label) => label.rect);
-    const compact = width < 560 && vt.scale < 0.55;
+    const compact =
+      (width < 560 && vt.scale < 0.55) || (count > 18 && vt.scale * orbit.fit * scale < 0.42);
     const raid = input.bossRaid;
     if (raid && !input.bossRaidSuppressed && (raid.activeBoss || raid.isPomodoroActive())) {
       occupied.push([6, 6, 185, 27]);
     }
     const font = Math.min(14, Math.max(10, 12 * vt.scale));
     ctx.font = '600 ' + font + 'px system-ui';
-    for (const label of [...labels].sort(
-      (a, b) => Number(b.selected) - Number(a.selected) || Number(b.urgent) - Number(a.urgent)
-    )) {
+    const priority = (label: (typeof labels)[number]) =>
+      label.id === this.hoveredBotId ? 3 : label.selected ? 2 : label.urgent ? 1 : 0;
+    const crowded = count > roomSeats(themeId).length && vt.scale * orbit.fit * scale < 0.8;
+    for (const label of [...labels].sort((a, b) => priority(b) - priority(a))) {
       const { x, y, accent, selected, urgent, name, id } = label;
-      if (compact && !selected && !urgent) continue;
+      const hovered = id === this.hoveredBotId;
+      if ((compact || crowded) && !selected && !urgent && !hovered) continue;
       const status =
-        selected || urgent ? botStatusLabel(snapshot.bots[id].status, input.locale ?? 'en') : '';
+        hovered || selected || urgent
+          ? botStatusLabel(snapshot.bots[id].status, input.locale ?? 'en')
+          : '';
       const text = status && width > 640 ? name + ' · ' + status : name;
       const w = Math.min(184, Math.ceil(ctx.measureText(text).width) + 32),
         h = font + (compact ? 6 : 11);
@@ -305,7 +312,7 @@ export class Office3D {
         [x - w / 2, top],
         [x - w / 2, bottom],
       ];
-      if (compact || urgent || selected) {
+      if (compact || urgent || selected || hovered) {
         const sideY = label.rect[1] + label.rect[2] / 2 - h / 2;
         starts.push([label.rect[0] - w - 4, sideY], [label.rect[0] + label.rect[2] + 4, sideY]);
       }
@@ -319,8 +326,12 @@ export class Office3D {
             ([a, b, c, d]) => left < a + c && left + w > a && upper < b + d && upper + h > b
           )
       );
-      if (!available && (compact || (!selected && !urgent))) continue;
-      const [left, upper] = available ?? starts[0];
+      if (!available && !hovered && (compact || (!selected && !urgent))) continue;
+      if (!available && (x < 0 || x > width || y + h < 0 || y > height)) continue;
+      const [left, upper] = available ?? [
+        Math.max(1, Math.min(width - w - 1, x - w / 2)),
+        Math.max(1, Math.min(height - h - 1, top)),
+      ];
       const rect: Rect = [left, upper, w, h];
       ctx.globalAlpha = label.dim ? 0.35 : 1;
       ctx.beginPath();

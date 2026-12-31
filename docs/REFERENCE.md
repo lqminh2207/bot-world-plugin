@@ -40,7 +40,9 @@ The panel and editor start in 3D when WebGL2 is available. Use **3D** beside the
 
 Use **⛶** beside the 3D button in the editor to fill the window with the office. Press **Esc** to restore the sidebar and timeline.
 
-The opening camera follows the isometric artwork for each theme. Spare chairs remain visible until the team exceeds the room’s seating capacity. Larger teams use a compact desk layout.
+The opening camera follows the isometric artwork for each theme. The 3D floor has about 2.1 times the area of the original room. Spare chairs remain visible for up to 18 bots in Cozy Cafe, 16 in Startup Office and 14 in Corporate Office or Cyber Ops. Beyond that, the floor grows to three times the original area. Desks form groups of four with aisles between them. They stay full size through 48 bots.
+
+In a crowded overview, hover over a pet to see its name or zoom in to reveal more labels. Double-click a pet in 3D to focus on it. During Owner Roaming, double-click still moves your avatar.
 
 Drag empty space to orbit and tilt. Use the wheel or **+** and **−** to zoom. Hold **Shift** while dragging to pan a zoomed view. Click a pet or its name to select it. In the editor, dragging a pet in 3D moves its workstation. Both views share saved desk coordinates.
 

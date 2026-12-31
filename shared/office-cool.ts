@@ -42,15 +42,15 @@ function divider(
   glazing(g, width - 6, 47, tall ? 103 : 72, neon, neon ? 0x617394 : 0xb6c8d7);
 }
 
-function meetingRoom(g: OfficeGL, neon: boolean): void {
-  g.group(130, 908);
+function meetingRoom(g: OfficeGL, neon: boolean, extra: number): void {
+  g.group(130, 908 + extra);
   g.add('shadow', 0, 1, 0, 129, 1, 131, ink, -0.48);
   g.add('tube', 0, 4, 0, 34, 3, 34, steel);
   g.add('tube', 0, 31, 0, 6, 30, 6, steel);
   g.add('tube', 0, 62, 0, 57, 4, 57, neon ? 0x546880 : 0xe7cda8);
   for (let i = 0; i < 4; i++) {
     const a = i * turn + 0.12;
-    g.group(130 - 84 * Math.sin(a), 908 - 84 * Math.cos(a), 0.86, a);
+    g.group(130 - 84 * Math.sin(a), 908 + extra - 84 * Math.cos(a), 0.86, a);
     g.add('shadow', 0, 1, 0, 44, 1, 38, ink, -0.44);
     for (let k = 0; k < 5; k++) {
       const b = (k * 2 * Math.PI) / 5;
@@ -64,15 +64,15 @@ function meetingRoom(g: OfficeGL, neon: boolean): void {
   }
   const trim = neon ? 0x293c55 : steel;
   for (const z of [746, 1063]) {
-    g.group(131, z);
+    g.group(131, z + extra);
     glazing(g, 258, 3, 199, neon, trim);
     g.add('box', 0, 204, 0, 267, 7, 9, trim);
   }
   for (const z of [791, 1018]) {
-    g.group(261, z, 1, turn);
+    g.group(261, z + extra, 1, turn);
     glazing(g, 90, 3, 199, neon, trim);
   }
-  g.group(261, 904, 1, turn);
+  g.group(261, 904 + extra, 1, turn);
   g.add('box', 0, 204, 0, 323, 7, 9, trim);
   g.add('box', 0, 201, -257, 323, 7, 9, trim);
   // The central panel slides behind the right pane.
@@ -81,8 +81,8 @@ function meetingRoom(g: OfficeGL, neon: boolean): void {
   g.add('box', -3, 93, 1, 4, 38, 5, steel);
 }
 
-function entrance(g: OfficeGL, neon: boolean): void {
-  g.group(1061, 604, 1, turn);
+function entrance(g: OfficeGL, neon: boolean, orbit: Orbit): void {
+  g.group(orbit.size - 9, 604 * orbit.factor, 1, turn);
   const frame = neon ? 0x394762 : steel;
   for (const x of [-150, -71, 71, 150]) g.add('box', x, 84, 0, 9, 168, 10, frame);
   for (const y of [4, 169]) g.add('box', 0, y, 0, 310, 9, 11, frame);
@@ -158,12 +158,13 @@ function display(g: OfficeGL, x: number, y: number, z: number, width: number, ne
   g.add('shadow', x, y, z + 13, width * 0.75, 1, h * 0.92, cyan, -1.23);
 }
 
-function windows(g: OfficeGL, phase: AtmospherePhase, neon: boolean): void {
+function windows(g: OfficeGL, phase: AtmospherePhase, neon: boolean, extra: number): void {
   const dark = neon || phase === 'night';
   // Local x runs toward the far corner along the left wall.
   for (const [x, w] of [
     [161, 320],
     [768, 460],
+    [1030 + extra / 2, extra],
   ]) {
     g.add(
       'box',
@@ -202,15 +203,17 @@ function windows(g: OfficeGL, phase: AtmospherePhase, neon: boolean): void {
 function interiorWalls(g: OfficeGL, phase: AtmospherePhase, orbit: Orbit, neon: boolean): void {
   const wall = neon ? 0x304764 : 0xe5ebf0;
   const beam = neon ? 0x243752 : 0xd5ab81;
+  const { size, factor } = orbit,
+    extra = size - 1070;
   function wallPanel() {
-    g.add('box', 535, 140, -12, 1070, 280, 24, wall);
-    g.add('box', 535, 274, -6, 1076, 16, 42, beam);
-    g.add('box', 535, 5, 4, 1070, 10, 14, neon ? ink : 0x9da6b2);
+    g.add('box', size / 2, 140, -12, size, 280, 24, wall);
+    g.add('box', size / 2, 274, -6, size + 6, 16, 42, beam);
+    g.add('box', size / 2, 5, 4, size, 10, 14, neon ? ink : 0x9da6b2);
   }
   if (Math.sin(orbit.yaw) > 0) {
-    g.group(0, 1070, 1, turn);
+    g.group(0, size, 1, turn);
     wallPanel();
-    windows(g, phase, neon);
+    windows(g, phase, neon, extra);
     g.add('box', 560, 139, 28, 69, 282, 60, beam);
     if (neon) display(g, 535, 136, 63, 264, true);
     else {
@@ -222,11 +225,15 @@ function interiorWalls(g: OfficeGL, phase: AtmospherePhase, orbit: Orbit, neon: 
   if (Math.cos(orbit.yaw) > 0) {
     g.group();
     wallPanel();
+    g.group(242 * (factor - 1), 0);
     g.add('box', 485, 140, 32, 71, 282, 64, beam);
-    g.add('box', 804, 140, 58, 62, 282, 116, beam);
+
     for (const x of [124, 356])
       g.add('box', x, 138, 4, 5, 264, 8, neon ? violet : 0xa6afbd, neon ? 1 : 0);
     display(g, 241, 116, 9, 165, neon);
+    g.group(extra, 0);
+    g.add('box', 804, 140, 58, 62, 282, 116, beam);
+    display(g, 675 - extra * 0.42, 140, 9, extra * 0.48, neon);
     if (neon) {
       g.add('box', 804, 204, 58, 66, 9, 120, cyan, 1);
       g.add('box', 803, 97, 118, 5, 194, 4, cyan, 1);
@@ -240,8 +247,8 @@ function interiorWalls(g: OfficeGL, phase: AtmospherePhase, orbit: Orbit, neon: 
 }
 
 // The operator's raised console occupies the same bay as the executive desk.
-function ownerBay(g: OfficeGL, neon: boolean): void {
-  g.group(242, 147);
+function ownerBay(g: OfficeGL, neon: boolean, factor: number): void {
+  g.group(242 * factor, 147);
   const level = neon ? 21 : 0;
   if (neon) {
     g.add('box', 0, 9, -7, 256, 16, 174, ink);
@@ -272,7 +279,7 @@ function ownerBay(g: OfficeGL, neon: boolean): void {
   g.add('box', 0, level + 71, 0, 188, 2, 75, 0x477693);
   g.add('box', 0, level + 70, 39, 187, 2, 2, cyan, 1);
   for (const j of [-1, 0, 1]) {
-    g.group(242 + j * 54, 151 - Math.abs(j) * 9, 1, j * 0.34);
+    g.group(242 * factor + j * 54, 151 - Math.abs(j) * 9, 1, j * 0.34);
     g.add('box', 0, level + 73, 0, 22, 3, 15, ink);
     g.add('box', 0, level + 84, 0, 5, 24, 4, steel);
     g.add('soft', 0, level + 101, -3, 56, 40, 5, ink);
@@ -284,8 +291,8 @@ function ownerBay(g: OfficeGL, neon: boolean): void {
   }
 }
 
-function servers(g: OfficeGL, neon: boolean): void {
-  g.group(925, 63);
+function servers(g: OfficeGL, neon: boolean, extra: number): void {
+  g.group(925 + extra, 63);
   for (const x of [-29, 29]) {
     g.add('box', x, 84, 0, 56, 168, 71, 0x465064);
     g.add('box', x, 84, 36, 49, 157, 4, ink);
@@ -306,10 +313,10 @@ function servers(g: OfficeGL, neon: boolean): void {
   }
 }
 
-function kitchenette(g: OfficeGL, neon: boolean, wallVisible: boolean): void {
+function kitchenette(g: OfficeGL, neon: boolean, wallVisible: boolean, extra: number): void {
   const cabinet = neon ? 0x515c7d : 0xb98962;
   const top = neon ? 0x5d769a : 0xe6c7a1;
-  g.group(675, 46);
+  g.group(675 + extra, 46);
   g.add('box', 0, 32, 0, 146, 62, 60, neon ? ink : 0x805538);
   for (let j = -1; j <= 1; j++) g.add('box', j * 48, 33, 28, 46, 55, 9, cabinet);
   g.add('box', 0, 65, 0, 154, 8, 68, top);
@@ -338,7 +345,7 @@ function kitchenette(g: OfficeGL, neon: boolean, wallVisible: boolean): void {
   }
 }
 
-function floorLights(g: OfficeGL): void {
+function floorLights(g: OfficeGL, factor: number): void {
   for (const [x, z, w, axis, color] of [
     [515, 172, 142, turn, violet],
     [129, 586, 86, turn, cyan],
@@ -349,7 +356,7 @@ function floorLights(g: OfficeGL): void {
     [980, 862, 64, turn, violet],
     [815, 228, 75, 0, cyan],
   ]) {
-    g.group(x, z, 1, axis);
+    g.group(x * factor, z * factor, 1, axis);
     g.add('box', 0, 0.8, 0, w + 5, 1, 9, ink);
     g.add('box', 0, 1.6, 0, w, 1, 4, color, 1);
     g.add('shadow', 0, 2.3, 0, w * 0.87, 1, 27, color, -0.28);
@@ -385,17 +392,19 @@ function ficus(g: OfficeGL, x: number, z: number): void {
 
 export function coolRoom(g: OfficeGL, theme: ThemeId, phase: AtmospherePhase, orbit: Orbit): void {
   const neon = theme === 'cyber_ops';
+  const { factor, size } = orbit,
+    extra = size - 1070;
   interiorWalls(g, phase, orbit, neon);
-  ownerBay(g, neon);
-  servers(g, neon);
-  kitchenette(g, neon, Math.cos(orbit.yaw) > 0);
-  divider(g, neon, 490, 155, 228, turn, true);
-  divider(g, neon, 930, 265, 230, 0);
-  divider(g, neon, 450, 1055, 152, 0);
-  divider(g, neon, 882, 1055, 215, 0);
-  meetingRoom(g, neon);
-  entrance(g, neon);
-  if (neon) floorLights(g);
+  ownerBay(g, neon, factor);
+  servers(g, neon, extra);
+  kitchenette(g, neon, Math.cos(orbit.yaw) > 0, extra);
+  divider(g, neon, 490 + 242 * (factor - 1), 155, 228, turn, true);
+  divider(g, neon, 930 + extra, 265, 230, 0);
+  divider(g, neon, 450 * factor, size - 15, 152, 0);
+  divider(g, neon, 882 * factor, size - 15, 215, 0);
+  meetingRoom(g, neon, extra);
+  entrance(g, neon, orbit);
+  if (neon) floorLights(g, factor);
   else {
     g.group();
     for (const [x, z] of [
@@ -403,6 +412,6 @@ export function coolRoom(g: OfficeGL, theme: ThemeId, phase: AtmospherePhase, or
       [552, 104],
       [1029, 1021],
     ])
-      ficus(g, x, z);
+      ficus(g, x * factor, z * factor);
   }
 }
