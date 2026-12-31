@@ -626,6 +626,7 @@ export class StageLayout {
 export class MotionDirector {
   layout = new StageLayout();
   private layoutFingerprint = '';
+  private layoutTheme: ThemeConfig | null = null;
   private activeWalks: ActiveWalk[] = [];
   private actorQueues = new Map<string, QueuedMotion[]>();
   private actorQueueOrder: string[] = [];
@@ -695,7 +696,8 @@ export class MotionDirector {
           .join(';')
       : '';
     const fp = `${theme.id}|${theme.designSize.join('x')}|${snapshot.botOrder.join(',')}|${Object.keys(snapshot.bots).length}|${workerKeys}|${customFp}`;
-    if (this.layoutFingerprint !== fp) {
+    if (this.layoutTheme !== theme || this.layoutFingerprint !== fp) {
+      this.layoutTheme = theme;
       this.layout = StageLayout.fromSnapshot(snapshot, theme, customDeskPositions);
       this.layoutFingerprint = fp;
     }

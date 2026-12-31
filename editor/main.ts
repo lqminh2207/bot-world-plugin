@@ -34,7 +34,6 @@ import {
   createEmptySnapshot,
   isSafeKey,
 } from '../src/types.ts';
-import { getThemeConfig } from '../shared/assets-catalog.ts';
 import {
   BossRaidEngine,
   type BossRaidStepInput,
@@ -522,6 +521,30 @@ const broadcastBar = new BroadcastBarController({
   onDropToy: (kind) => handleDropPetToy(kind),
   onExit: () => void exitBroadcastMode().catch(() => {}),
 });
+function exitExpandedOffice(event: KeyboardEvent): void {
+  if (event.key !== 'Escape' || event.defaultPrevented) return;
+  event.preventDefault();
+  setExpandedOffice(false);
+  expandOfficeBtn.focus();
+}
+
+function setExpandedOffice(expanded: boolean): void {
+  stageWrap.classList.toggle('bw-office-expanded', expanded);
+  if (expanded) window.addEventListener('keydown', exitExpandedOffice);
+  else window.removeEventListener('keydown', exitExpandedOffice);
+  updateCameraHud(currentLocale());
+}
+
+const expandOfficeBtn = el('button', {
+  type: 'button',
+  className: 'bw-hud-btn bw-expand-office',
+  onClick: () => setExpandedOffice(!stageWrap.classList.contains('bw-office-expanded')),
+}, '⛶') as HTMLButtonElement;
+const view3DBtn = el('button', {
+  type: 'button',
+  className: 'bw-hud-btn',
+  onClick: () => renderer.toggle3D(),
+}, '3D') as HTMLButtonElement;
 const zoomOutBtn = el(
   'button',
   {
@@ -567,6 +590,8 @@ const followHudBtn = el(
 const cameraHud = el(
   'div',
   { className: 'bw-camera-hud' },
+  expandOfficeBtn,
+  view3DBtn,
   zoomOutBtn,
   zoomResetBtn,
   zoomInBtn,
@@ -651,7 +676,7 @@ const playBtn = el(
       exitGitTheater(true);
       timelapse.stop();
       const locale = currentLocale();
-      const theme = getThemeConfig(activeThemeId(), locale);
+      const theme = renderer.getThemeConfig(activeThemeId(), locale);
       replay.togglePlay(
         state.payload.keyframes,
         state.payload.events,
@@ -732,7 +757,7 @@ const scrubber = el('input', {
     timelapse.stop();
     const frac = Number(scrubber.value) / 1000;
     const locale = currentLocale();
-    const theme = getThemeConfig(activeThemeId(), locale);
+    const theme = renderer.getThemeConfig(activeThemeId(), locale);
     replay.seekFraction(
       frac,
       state.payload.keyframes,
@@ -936,7 +961,7 @@ function buildRaidStepCtx(
   snap: WorldSnapshot = currentDisplayedSnapshot(),
   locale: UiLocale = currentLocale()
 ): BossRaidStepInput {
-  const theme = getThemeConfig(activeThemeId(), locale);
+  const theme = renderer.getThemeConfig(activeThemeId(), locale);
   const displayTs = replay.isReplay ? replay.cursorMs : snap.capturedAt > 0 ? snap.capturedAt : Date.now();
   return {
     snapshot: snap,
@@ -1488,7 +1513,7 @@ function normalizedBotPositions(
   bossDeskNorm: [number, number];
   designSize: [number, number];
 } {
-  const theme = getThemeConfig(themeId, locale);
+  const theme = renderer.getThemeConfig(themeId, locale);
   liveMotion.syncLayout(snap, theme, activeCustomPositions());
   const dw = Math.max(1, theme.designSize[0]);
   const dh = Math.max(1, theme.designSize[1]);
@@ -2425,7 +2450,7 @@ function toggleTimelapse(): void {
   }
   exitGitTheater(true);
   const locale = currentLocale();
-  const theme = getThemeConfig(activeThemeId(), locale);
+  const theme = renderer.getThemeConfig(activeThemeId(), locale);
   const bounds = replay.timeBounds(state.payload.keyframes, state.payload.events);
   const fallbackMs =
     state.payload.snapshot.capturedAt > 0 ? state.payload.snapshot.capturedAt : Date.now();
@@ -2446,6 +2471,17 @@ function toggleTimelapse(): void {
 
 function updateCameraHud(locale: UiLocale): void {
   const s = tStrings(locale);
+  const expanded = stageWrap.classList.contains('bw-office-expanded');
+  const label = expanded ? s.restoreOffice : s.expandOffice;
+  expandOfficeBtn.textContent = expanded ? '⤢' : '⛶';
+  expandOfficeBtn.setAttribute('aria-label', label);
+  expandOfficeBtn.setAttribute('aria-expanded', String(expanded));
+  setTooltip(expandOfficeBtn, label, expanded ? 'Esc' : undefined);
+  view3DBtn.disabled = !renderer.supports3D;
+  view3DBtn.classList.toggle('bw-hud-btn-active', renderer.is3D);
+  view3DBtn.setAttribute('aria-pressed', String(renderer.is3D));
+  view3DBtn.setAttribute('aria-label', s.office3D);
+  setTooltip(view3DBtn, renderer.supports3D ? s.office3D : s.office3DUnavailable);
   const pct = renderer.camera.zoomPercent();
   zoomResetBtn.textContent = `${pct}%`;
   setTooltip(zoomResetBtn, s.tipZoomReset(pct), '0');
@@ -2728,6 +2764,9 @@ function renderStageFrame(
   root.classList.toggle('bw-broadcast-active', broadcastActive);
   canvasEl.classList.toggle('bw-hidden', petActive);
   petCanvasEl.classList.toggle('bw-hidden', !petActive);
+  if ((petActive || broadcastActive) && stageWrap.classList.contains('bw-office-expanded')) {
+    setExpandedOffice(false);
+  }
   cameraHud.classList.toggle('bw-hidden', petActive);
   petActionStrip.classList.toggle('bw-hidden', !petActive || broadcastActive);
   stageOverlayNote.classList.toggle('bw-stage-overlay-note-pet', petActive);
@@ -2781,7 +2820,7 @@ function renderStageFrame(
     updateTheaterHudNow(locale, redactMode);
     const raidEngine = activeRaidEngine();
     const raidSuppressed = currentRaidSuppression() !== null;
-    const themeCfg = getThemeConfig(themeId, locale);
+    const themeCfg = renderer.getThemeConfig(themeId, locale);
     const activeMotion = replay.isReplay ? replay.motion : liveMotion;
     const stuckAlerts = activeStuckAlerts(snap, displayTimestampMs, redactMode, locale);
     raidEngine.syncState({
@@ -3008,7 +3047,7 @@ function renderSidePanelsIfNeeded(
             state.payload.keyframes,
             state.payload.events,
             state.payload.snapshot,
-            getThemeConfig(activeThemeId(), curLocale),
+            renderer.getThemeConfig(activeThemeId(), curLocale),
             curLocale,
             activeCustomPositions()
           );
@@ -3036,7 +3075,7 @@ function syncReplayLoop(): void {
         lastReplayTickMs = nowMs;
         const themeId = activeThemeId();
         const locale = currentLocale();
-        const theme = getThemeConfig(themeId, locale);
+        const theme = renderer.getThemeConfig(themeId, locale);
 
         if (timelapse.active) {
           const stepRes = timelapse.advance(dtMs);
@@ -3136,7 +3175,7 @@ function syncDemoTick(advance: boolean, forceSidePanels = false): void {
   const nextPayload = buildDemoPayload();
   if (!nextPayload) return;
   const locale = currentLocale();
-  const theme = getThemeConfig(demoThemeId, locale);
+  const theme = renderer.getThemeConfig(demoThemeId, locale);
   if (advance && generatedCount > 0 && !replay.isReplay) {
     seedOrCelebrateRpgLevels(nextPayload.rpgProfiles, false, locale);
     const newEvents = nextPayload.events.slice(-generatedCount).map((r) => r.event);
@@ -3304,7 +3343,7 @@ function applyIncomingPayload(nextPayload: BotWorldStatePayload): void {
   }
   soundscape.setMode(nextPayload.soundMode ?? 'off', { fromUserGesture: false });
   const locale = effectiveLocale(nextPayload.languageSetting, getHostLocale());
-  const theme = getThemeConfig(activeThemeId(), locale);
+  const theme = renderer.getThemeConfig(activeThemeId(), locale);
   const nowMs = nextPayload.snapshot.capturedAt > 0 ? nextPayload.snapshot.capturedAt : Date.now();
   const hadPrev = Object.keys(prevLiveSnapshot.bots).length > 0;
   seedOrCelebrateRpgLevels(nextPayload.rpgProfiles, !hadPrev || prevBotLevels.size === 0, locale);
@@ -3543,7 +3582,7 @@ async function handleQuickSend(botId: string, message: string): Promise<void> {
   const locale = currentLocale();
   const s = tStrings(locale);
   const redactMode = activeRedactMode();
-  const theme = getThemeConfig(activeThemeId(), locale);
+  const theme = renderer.getThemeConfig(activeThemeId(), locale);
 
   if (isDemoMode() && demoSession) {
     const res = demoSession.sendQuickMessage(botId, message);
@@ -3575,7 +3614,7 @@ async function handleQuickSend(botId: string, message: string): Promise<void> {
         const nextPayload = buildDemoPayload();
         if (nextPayload) {
           const curLocale = currentLocale();
-          const curTheme = getThemeConfig(demoThemeId, curLocale);
+          const curTheme = renderer.getThemeConfig(demoThemeId, curLocale);
           liveMotion.enqueueEvents([replyEv], nextPayload.snapshot, curTheme, curLocale, activeCustomPositions());
           soundscape.playCue('handoff', { suppressed: false });
           state.payload = nextPayload;
@@ -3665,7 +3704,7 @@ async function handleReplyNeedsOwnerItem(
   const locale = currentLocale();
   const s = tStrings(locale);
   const redactMode = activeRedactMode();
-  const theme = getThemeConfig(activeThemeId(), locale);
+  const theme = renderer.getThemeConfig(activeThemeId(), locale);
 
   if (isDemoMode() && demoSession) {
     const res = demoSession.replyNeedsOwnerItem(botId, itemNumber, answerText);
@@ -3957,7 +3996,7 @@ const handleKeyDown = (ev: KeyboardEvent): void => {
         break;
       }
       const locale = currentLocale();
-      const theme = getThemeConfig(activeThemeId(), locale);
+      const theme = renderer.getThemeConfig(activeThemeId(), locale);
       replay.togglePlay(
         state.payload.keyframes,
         state.payload.events,

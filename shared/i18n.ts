@@ -344,6 +344,10 @@ export type UiDictionary = {
   followButton: string;
   followButtonActive: string;
   followButtonTitle: string;
+  expandOffice: string;
+  restoreOffice: string;
+  office3D: string;
+  office3DUnavailable: string;
   zoomInTitle: string;
   zoomOutTitle: string;
   zoomResetTitle: (pct: number) => string;
@@ -926,6 +930,10 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
     followButton: 'Follow',
     followButtonActive: 'Following',
     followButtonTitle: 'Toggle follow cam on selected bot [F]',
+    expandOffice: 'Expand office',
+    restoreOffice: 'Restore office layout',
+    office3D: 'Toggle 3D · Drag to rotate, Shift + drag to pan when zoomed. Reset zoom to restore the view.',
+    office3DUnavailable: '3D needs WebGL2 and built-in artwork. Exit Git Theater to use it.',
     zoomInTitle: 'Zoom in',
     zoomOutTitle: 'Zoom out',
     zoomResetTitle: (pct) => `Zoom ${pct}% · Click to reset [0]`,
@@ -1615,6 +1623,10 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
     followButton: '추적',
     followButtonActive: '추적 중',
     followButtonTitle: '선택한 봇 카메라 추적 전환 [F]',
+    expandOffice: '사무실 확대',
+    restoreOffice: '기본 레이아웃으로 복원',
+    office3D: '3D 전환 · 드래그로 회전, 확대 후 Shift + 드래그로 이동, 줌 초기화로 시점 복원',
+    office3DUnavailable: '3D에는 WebGL2와 기본 이미지가 필요합니다. Git 극장을 종료하세요.',
     zoomInTitle: '확대',
     zoomOutTitle: '축소',
     zoomResetTitle: (pct) => `배율 ${pct}% · 클릭해 초기화 [0]`,
@@ -2302,6 +2314,10 @@ export const UI_STRINGS: Readonly<Record<UiLocale, UiDictionary>> = {
     followButton: '跟随',
     followButtonActive: '跟随中',
     followButtonTitle: '切换镜头跟随当前选中机器人 [F]',
+    expandOffice: '放大办公室',
+    restoreOffice: '恢复办公室布局',
+    office3D: '切换 3D · 拖动旋转，放大后按 Shift 拖动平移，重置缩放即可恢复视角。',
+    office3DUnavailable: '3D 需要 WebGL2 和内置素材。请退出 Git 剧场。',
     zoomInTitle: '放大画布',
     zoomOutTitle: '缩小画布',
     zoomResetTitle: (pct) => `缩放 ${pct}% · 点击重置 [0]`,

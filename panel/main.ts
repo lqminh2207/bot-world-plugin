@@ -31,7 +31,6 @@ import {
   createEmptySnapshot,
   isSafeKey,
 } from '../src/types.ts';
-import { getThemeConfig } from '../shared/assets-catalog.ts';
 import {
   BossRaidEngine,
   type BossRaidStepInput,
@@ -436,6 +435,11 @@ const broadcastBar = new BroadcastBarController({
   onDropToy: (kind) => handleDropPetToy(kind),
   onExit: () => void exitBroadcastMode().catch(() => {}),
 });
+const view3DBtn = el('button', {
+  type: 'button',
+  className: 'bw-hud-btn',
+  onClick: () => renderer.toggle3D(),
+}, '3D') as HTMLButtonElement;
 const zoomOutBtn = el(
   'button',
   {
@@ -482,6 +486,7 @@ const followHudBtn = el(
 const cameraHud = el(
   'div',
   { className: 'bw-camera-hud bw-camera-hud-compact' },
+  view3DBtn,
   zoomOutBtn,
   zoomResetBtn,
   zoomInBtn,
@@ -837,7 +842,7 @@ function buildRaidStepCtx(
   snap: WorldSnapshot = currentDisplayedSnapshot(),
   locale: UiLocale = currentLocale()
 ): BossRaidStepInput {
-  const theme = getThemeConfig(state.payload.activeTheme, locale);
+  const theme = renderer.getThemeConfig(state.payload.activeTheme, locale);
   const displayTs = replay.isReplay ? replay.cursorMs : snap.capturedAt > 0 ? snap.capturedAt : Date.now();
   return {
     snapshot: snap,
@@ -1353,7 +1358,7 @@ function normalizedBotPositions(
   bossDeskNorm: [number, number];
   designSize: [number, number];
 } {
-  const theme = getThemeConfig(themeId, locale);
+  const theme = renderer.getThemeConfig(themeId, locale);
   liveMotion.syncLayout(snap, theme);
   const dw = Math.max(1, theme.designSize[0]);
   const dh = Math.max(1, theme.designSize[1]);
@@ -2157,7 +2162,7 @@ function syncTimelapseLoop(): void {
         const dtSecs = dtMs / 1000;
         lastTimelapseTickMs = nowMs;
         const locale = currentLocale();
-        const theme = getThemeConfig(state.payload.activeTheme, locale);
+        const theme = renderer.getThemeConfig(state.payload.activeTheme, locale);
         const stepRes = timelapse.advance(dtMs);
         replay.advanceToTimestamp(
           stepRes.cursorMs,
@@ -2198,7 +2203,7 @@ function toggleTimelapse(): void {
   }
   exitGitTheater(true);
   const locale = currentLocale();
-  const theme = getThemeConfig(state.payload.activeTheme, locale);
+  const theme = renderer.getThemeConfig(state.payload.activeTheme, locale);
   const bounds = replay.timeBounds(state.payload.keyframes, state.payload.events);
   const fallbackMs =
     state.payload.snapshot.capturedAt > 0 ? state.payload.snapshot.capturedAt : Date.now();
@@ -2271,6 +2276,11 @@ function updateStageOverlayLabel(): void {
 
 function updateCameraHud(locale: UiLocale): void {
   const s = tStrings(locale);
+  view3DBtn.disabled = !renderer.supports3D;
+  view3DBtn.classList.toggle('bw-hud-btn-active', renderer.is3D);
+  view3DBtn.setAttribute('aria-pressed', String(renderer.is3D));
+  view3DBtn.setAttribute('aria-label', s.office3D);
+  setTooltip(view3DBtn, renderer.supports3D ? s.office3D : s.office3DUnavailable);
   const pct = renderer.camera.zoomPercent();
   zoomResetBtn.textContent = `${pct}%`;
   setTooltip(zoomResetBtn, s.tipZoomReset(pct), '0');
@@ -2427,7 +2437,7 @@ function syncDemoTick(advance: boolean): void {
   const nextPayload = buildDemoPayload();
   if (!nextPayload) return;
   const locale = currentLocale();
-  const theme = getThemeConfig(nextPayload.activeTheme, locale);
+  const theme = renderer.getThemeConfig(nextPayload.activeTheme, locale);
   if (advance && generatedCount > 0 && !replay.isReplay) {
     seedOrCelebrateRpgLevels(nextPayload.rpgProfiles, false, locale);
     const newEvents = nextPayload.events.slice(-generatedCount).map((r) => r.event);
@@ -2812,7 +2822,7 @@ function renderUi(): void {
         timelapse.stop();
         syncTimelapseLoop();
         const curLocale = currentLocale();
-        const theme = getThemeConfig(state.payload.activeTheme, curLocale);
+        const theme = renderer.getThemeConfig(state.payload.activeTheme, curLocale);
         replay.seekTo(
           ts,
           state.payload.keyframes,
@@ -2847,7 +2857,7 @@ function applyIncomingPayload(nextPayload: BotWorldStatePayload): void {
   }
   soundscape.setMode(nextPayload.soundMode ?? 'off', { fromUserGesture: false });
   const locale = effectiveLocale(nextPayload.languageSetting, getHostLocale());
-  const theme = getThemeConfig(nextPayload.activeTheme, locale);
+  const theme = renderer.getThemeConfig(nextPayload.activeTheme, locale);
   const nowMs = nextPayload.snapshot.capturedAt > 0 ? nextPayload.snapshot.capturedAt : Date.now();
   const hadPrev = Object.keys(prevLiveSnapshot.bots).length > 0;
   seedOrCelebrateRpgLevels(nextPayload.rpgProfiles, !hadPrev || prevBotLevels.size === 0, locale);
@@ -3073,7 +3083,7 @@ async function handleQuickSend(botId: string, message: string): Promise<void> {
   const locale = currentLocale();
   const s = tStrings(locale);
   const redactMode = state.payload.redactMode;
-  const theme = getThemeConfig(state.payload.activeTheme, locale);
+  const theme = renderer.getThemeConfig(state.payload.activeTheme, locale);
 
   if (isDemoMode() && demoSession) {
     const res = demoSession.sendQuickMessage(botId, message);
@@ -3097,7 +3107,7 @@ async function handleQuickSend(botId: string, message: string): Promise<void> {
         const nextPayload = buildDemoPayload();
         if (nextPayload) {
           const curLocale = currentLocale();
-          const curTheme = getThemeConfig(demoThemeId, curLocale);
+          const curTheme = renderer.getThemeConfig(demoThemeId, curLocale);
           liveMotion.enqueueEvents([replyEv], nextPayload.snapshot, curTheme, curLocale);
           soundscape.playCue('handoff', { suppressed: false });
           state.payload = nextPayload;
@@ -3179,7 +3189,7 @@ async function handleReplyNeedsOwnerItem(
   const locale = currentLocale();
   const s = tStrings(locale);
   const redactMode = state.payload.redactMode;
-  const theme = getThemeConfig(state.payload.activeTheme, locale);
+  const theme = renderer.getThemeConfig(state.payload.activeTheme, locale);
 
   if (isDemoMode() && demoSession) {
     const res = demoSession.replyNeedsOwnerItem(botId, itemNumber, answerText);

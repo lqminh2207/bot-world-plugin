@@ -24,6 +24,7 @@ import {
 } from '../src/types.ts';
 import {
   CHARACTER_SPECS,
+  type BotDeskSlot,
   type ThemeConfig,
   getThemeConfig,
   resolveCharacterIdWithPrefs,
@@ -70,6 +71,9 @@ import {
   hasErrorDeskBeacon,
 } from './motion.ts';
 import type { OwnerRipple } from './owner-avatar.ts';
+import { Office3D } from './office-3d.ts';
+import { officeTheme } from './office-space.ts';
+import { SEAT_HEIGHT, clipFurniture, floorDepth, mirrorSprite, propPosition, seatAt, snapToSeat } from './room-depth.ts';
 import { stuckAlertByBotMap } from './watchdog.ts';
 import { WeatherSystem, resolveWeatherKind } from './weather.ts';
 import { formatZoneDisplayLabel, zoneColorPalette } from './zones.ts';
@@ -410,6 +414,8 @@ export class StageRenderer {
   private readonly onStrikeBoss?: () => void;
   readonly camera: CameraController;
   readonly weather = new WeatherSystem();
+  private scene: Office3D | null = null;
+  private use3D = true;
   private lastInput: StageRenderInput | null = null;
   private lastViewport: ViewportTransform | null = null;
   private lastStageViewport: StageViewport | null = null;
@@ -452,6 +458,12 @@ export class StageRenderer {
       throw new Error('2D canvas context unavailable');
     }
     this.ctx = ctx;
+    this.scene = Office3D.create(() => {
+      if (this.destroyed) return;
+      this.scene = null;
+      if (this.lastInput) this.update(this.lastInput);
+      this.onCameraChange?.();
+    });
     this.onSelectBot = options.onSelectBot;
     this.onHoverBot = options.onHoverBot;
     this.onMoveBot = options.onMoveBot;
@@ -592,10 +604,35 @@ export class StageRenderer {
     }
   }
 
+  get supports3D(): boolean {
+    return this.scene !== null && !this.lastInput?.customBackground &&
+      !Object.keys(this.lastInput?.customAvatars ?? {}).length && !this.lastInput?.gitTheater?.isActive();
+  }
+
+  get is3D(): boolean {
+    return this.use3D && this.supports3D;
+  }
+
+  getThemeConfig(id: ThemeId, locale: UiLocale = 'en'): ThemeConfig {
+    const theme = getThemeConfig(id, locale);
+    return this.is3D ? officeTheme(theme, Object.keys(this.lastInput?.snapshot.bots ?? {}).length) : theme;
+  }
+
+  toggle3D(): void {
+    if (!this.supports3D) return;
+    this.use3D = !this.use3D;
+    this.camera.reset(true);
+    this.scene?.orbit.reset();
+    if (this.lastInput) this.update(this.lastInput);
+    this.onCameraChange?.();
+  }
+
   update(input: StageRenderInput): void {
+    const wasAvailable = this.supports3D;
     this.lastInput = input;
+    if (wasAvailable !== this.supports3D) this.onCameraChange?.();
     const locale = input.locale ?? 'en';
-    const theme = getThemeConfig(input.themeId, locale);
+    const theme = this.getThemeConfig(input.themeId, locale);
     const displayTs = this.resolveDisplayTimestampMs(input);
     const phase = resolveAtmospherePhase(input.atmosphereMode ?? 'auto', displayTs);
     const weatherKind = resolveWeatherKind(input.weatherMode ?? 'auto', phase, input.themeId);
@@ -627,16 +664,20 @@ export class StageRenderer {
     const desk = input.motion.layout.botDesks.get(fid);
     if (!desk) return;
     const pose = input.motion.actorPose(`bot:${fid}`, [desk.x, desk.y]);
-    this.camera.updateFollowTarget(pose.footX, pose.footY - 22, designSize, immediate);
+    const [x, y] = this.is3D ? this.scene!.orbit.project(pose.footX, pose.footY, 95)
+      : [pose.footX, pose.footY - 22];
+    this.camera.updateFollowTarget(x, y, designSize, immediate);
   }
 
   focusBot(botId: string): boolean {
     if (!this.lastInput) return false;
     const desk = this.lastInput.motion.layout.botDesks.get(botId);
     if (!desk) return false;
-    const theme = getThemeConfig(this.lastInput.themeId, this.lastInput.locale ?? 'en');
+    const theme = this.getThemeConfig(this.lastInput.themeId, this.lastInput.locale ?? 'en');
     const pose = this.lastInput.motion.actorPose(`bot:${botId}`, [desk.x, desk.y]);
-    this.camera.focusWorldPoint(pose.footX, pose.footY - 22, FOCUS_SPOTLIGHT_ZOOM, theme.designSize, {
+    const [x, y] = this.is3D ? this.scene!.orbit.project(pose.footX, pose.footY, 95)
+      : [pose.footX, pose.footY - 22];
+    this.camera.focusWorldPoint(x, y, FOCUS_SPOTLIGHT_ZOOM, theme.designSize, {
       botId,
     });
     if (this.camera.followBotId && this.camera.followBotId !== botId) {
@@ -654,7 +695,7 @@ export class StageRenderer {
     } else if (botId) {
       this.camera.setFollowBot(botId);
       if (this.lastInput) {
-        const theme = getThemeConfig(this.lastInput.themeId, this.lastInput.locale ?? 'en');
+        const theme = this.getThemeConfig(this.lastInput.themeId, this.lastInput.locale ?? 'en');
         this.syncFollowTarget(this.lastInput, theme.designSize, false);
       }
     }
@@ -666,7 +707,7 @@ export class StageRenderer {
 
   zoomBy(delta: number): void {
     if (!this.lastInput) return;
-    const theme = getThemeConfig(this.lastInput.themeId, this.lastInput.locale ?? 'en');
+    const theme = this.getThemeConfig(this.lastInput.themeId, this.lastInput.locale ?? 'en');
     this.camera.setZoom(this.camera.targetZoom + delta, theme.designSize, false);
     this.onCameraChange?.();
     this.renderNow();
@@ -674,6 +715,7 @@ export class StageRenderer {
   }
 
   resetCamera(): void {
+    this.scene?.orbit.reset();
     this.camera.reset(false);
     this.onCameraChange?.();
     this.renderNow();
@@ -788,7 +830,7 @@ export class StageRenderer {
     }
 
     const input = this.lastInput;
-    const theme = getThemeConfig(input.themeId, input.locale ?? 'en');
+    const theme = this.getThemeConfig(input.themeId, input.locale ?? 'en');
     const { weatherKind } = this.resolveWeatherForInput(input);
     const isPlayingReplay = Boolean(input.replay?.isReplay && input.replay.isPlaying);
     if (!isPlayingReplay && !input.timelapseActive) {
@@ -814,7 +856,8 @@ export class StageRenderer {
       !isPlayingReplay &&
       !this.hasActiveOrWorkingAnimation(input) &&
       this.hasAmbientIdleAnimation(input);
-    if (!isIdleOnlyAmbient || nowMs - this.lastIdleAnimRenderMs >= 80) {
+    const interval = isIdleOnlyAmbient ? 80 : this.is3D && !camStillAnimating ? 32 : 0;
+    if (nowMs - this.lastIdleAnimRenderMs >= interval) {
       this.lastIdleAnimRenderMs = nowMs;
       this.renderNow();
     }
@@ -851,6 +894,10 @@ export class StageRenderer {
     const sy = clientY - rect.top;
     const designX = (sx - this.lastViewport.originX) / Math.max(0.0001, this.lastViewport.scale);
     const designY = (sy - this.lastViewport.originY) / Math.max(0.0001, this.lastViewport.scale);
+    if (this.is3D) {
+      const [x, z] = this.scene!.orbit.floor(designX, designY);
+      return [x / this.lastViewport.designW, z / this.lastViewport.designH];
+    }
     return [
       designX / Math.max(1, this.lastViewport.designW),
       designY / Math.max(1, this.lastViewport.designH),
@@ -915,7 +962,7 @@ export class StageRenderer {
     }
 
     // Background drag-to-pan when zoomed > 1.0 and NOT starting on a bot
-    if (!botId && this.camera.isZoomed()) {
+    if (!botId && (this.is3D || this.camera.isZoomed())) {
       this.panDrag = {
         pointerId: ev.pointerId,
         lastClientX: ev.clientX,
@@ -944,7 +991,14 @@ export class StageRenderer {
       if (this.dragCandidate.isDragging && this.lastViewport) {
         const dxDesign = (ev.clientX - this.dragCandidate.startClientX) / this.lastViewport.scale;
         const dyDesign = (ev.clientY - this.dragCandidate.startClientY) / this.lastViewport.scale;
-        this.dragCandidate.currentPos = clampDeskCoordinate({
+        if (this.is3D) {
+          const orbit = this.scene!.orbit;
+          const [sx, sy] = orbit.project(this.dragCandidate.startDesignX, this.dragCandidate.startDesignY);
+          const [x, y] = orbit.floor(sx + dxDesign, sy + dyDesign);
+          this.dragCandidate.currentPos = clampDeskCoordinate({
+            x: Math.max(232, Math.min(1144, x)), y: Math.max(180, Math.min(608, y)),
+          });
+        } else this.dragCandidate.currentPos = clampDeskCoordinate({
           x: Math.round(this.dragCandidate.startDesignX + dxDesign),
           y: Math.round(this.dragCandidate.startDesignY + dyDesign),
         });
@@ -962,7 +1016,11 @@ export class StageRenderer {
         this.panDrag.moved = true;
       }
       if (this.lastStageViewport) {
-        this.camera.panByScreenDelta(dx, dy, this.lastStageViewport, true);
+        if (this.is3D && !ev.shiftKey) {
+          this.scene!.orbit.rotate(dx, dy);
+        } else {
+          this.camera.panByScreenDelta(dx, dy, this.lastStageViewport, true);
+        }
         this.onCameraChange?.();
         this.renderNow();
         this.ensureAnimationLoopIfNeeded();
@@ -981,7 +1039,7 @@ export class StageRenderer {
       ? this.onMoveBot
         ? 'grab'
         : 'pointer'
-      : this.camera.isZoomed()
+      : this.is3D || this.camera.isZoomed()
         ? 'grab'
         : 'default';
     this.onHoverBot?.(hovered);
@@ -1002,7 +1060,7 @@ export class StageRenderer {
           this.suppressNextClick = false;
         }, 0);
       }
-      this.canvas.style.cursor = this.camera.isZoomed() ? 'grab' : 'default';
+      this.canvas.style.cursor = this.is3D || this.camera.isZoomed() ? 'grab' : 'default';
       return;
     }
 
@@ -1020,7 +1078,11 @@ export class StageRenderer {
         this.suppressNextClick = false;
       }, 0);
       this.canvas.style.cursor = this.onMoveBot ? 'grab' : 'pointer';
-      this.onMoveBot?.(cand.botId, cand.currentPos);
+      const input = this.lastInput;
+      const drop = input && !input.customBackground
+        ? snapToSeat(this.getThemeConfig(input.themeId), input.motion.layout.botDesks, cand.botId, cand.currentPos)
+        : cand.currentPos;
+      this.onMoveBot?.(cand.botId, drop);
       this.renderNow();
     } else {
       this.canvas.style.cursor = this.onMoveBot ? 'grab' : 'pointer';
@@ -1151,7 +1213,7 @@ export class StageRenderer {
 
     const locale = input.locale ?? 'en';
     const s = tStrings(locale);
-    const theme: ThemeConfig = getThemeConfig(input.themeId, locale);
+    const theme: ThemeConfig = this.getThemeConfig(input.themeId, locale);
     const stageVp = createStageViewport(cssW, cssH, theme.designSize);
     this.lastStageViewport = stageVp;
     const vt = composeViewportTransform(stageVp, {
@@ -1162,6 +1224,16 @@ export class StageRenderer {
     this.lastViewport = vt;
     const bgW = vt.designW * vt.scale;
     const bgH = vt.designH * vt.scale;
+    if (this.is3D && this.scene) {
+      const phase = resolveAtmospherePhase(input.atmosphereMode ?? 'auto', this.resolveDisplayTimestampMs(input));
+      const weather = resolveWeatherKind(input.weatherMode ?? 'auto', phase, input.themeId);
+      this.hitBoxes = this.scene.paint(ctx, vt, cssW, cssH, dpr, input, phase,
+        this.camera.spotlightBotId, this.dragCandidate?.isDragging ? this.dragCandidate : null);
+      this.paintWeatherOverlay(ctx, vt, bgW, bgH, weather, phase, input.motion.elapsedSecs);
+      this.paintStageEvents(ctx, input, theme, vt, this.hitBoxes.map(hit => hit.rect));
+      ctx.restore();
+      return;
+    }
     const customBgUrl = input.customBackground
       ? validateCustomAssetDataUrl(input.customBackground, 'background')
       : null;
@@ -1223,6 +1295,8 @@ export class StageRenderer {
       footX: number;
       footY: number;
       zBias: number;
+      seat?: BotDeskSlot;
+      mirror?: boolean;
       spritePath: string;
       isCustomAvatar?: boolean;
       scale: number;
@@ -1252,6 +1326,7 @@ export class StageRenderer {
       screenX: number;
       screenY: number;
       spriteTopY: number;
+      seated: boolean;
       spriteRect: Rect;
       selected: boolean;
       activeWorkerCount: number;
@@ -1287,6 +1362,7 @@ export class StageRenderer {
     const botOverlays: BotOverlay[] = [];
     const workerOverlays: WorkerOverlay[] = [];
     const deskProps: DeskMiniProp[] = [];
+    const desktopPoints = new Map<string, [number, number]>();
 
     orderedBots.forEach((bot, idx) => {
       const desk = layout.botDesks.get(bot.id);
@@ -1344,15 +1420,28 @@ export class StageRenderer {
           ? validateCustomAssetDataUrl(input.customAvatars[bot.id], 'avatar')
           : null;
 
+      const chair = customBgUrl ? undefined : seatAt(theme, desk.x, desk.y);
+      if (chair) desktopPoints.set(bot.id, designToScreen(vt, ...propPosition(theme.id, chair.slot)));
+      const seat = isDraggingBot || pose.isWalking ? undefined : chair;
+      const scale = customAvatarUrl ? 0.92 : spec.scale * (seat ? 1.12 : 1);
+      // Keep hips planted while the upper body moves. The sprite's last
+      // rows contain standing feet and a baked-in floor shadow.
+      const anchor: [number, number] = seat && !customAvatarUrl ? [0.5, 0.78] : spec.anchor;
+      if (seat) {
+        yBobPx *= 0.42 * vt.scale;
+        xShakePx *= 0.5;
+      }
       actors.push({
         botId: bot.id,
+        seat,
+        mirror: seat && !customAvatarUrl ? mirrorSprite(charId, seat.facing) : false,
         footX: pose.footX + xShakePx,
         footY: pose.footY,
         zBias: isDraggingBot ? 10 : 0,
         spritePath: customAvatarUrl ?? resolveCharacterSpritePath(charId),
         isCustomAvatar: Boolean(customAvatarUrl),
-        scale: customAvatarUrl ? 0.92 : spec.scale,
-        anchor: spec.anchor,
+        scale,
+        anchor,
         basePx: BOT_SPRITE_DESIGN_PX,
         yBobPx,
         facing: pose.facing,
@@ -1374,8 +1463,8 @@ export class StageRenderer {
         pose.footX + xShakePx,
         pose.footY,
         BOT_SPRITE_DESIGN_PX,
-        spec.scale,
-        spec.anchor,
+        scale,
+        anchor,
         yBobPx
       );
       const cleanName = scrubAll(bot.name);
@@ -1393,8 +1482,9 @@ export class StageRenderer {
         taskTitle,
         screenX: sx,
         screenY: sy,
-        spriteTopY: sb[1],
-        spriteRect: sb,
+        spriteTopY: seat ? sb[1] - yBobPx : sb[1],
+        seated: Boolean(seat),
+        spriteRect: seat ? [sb[0] + sb[2] * 0.15, sb[1], sb[2] * 0.7, sy - sb[1]] : sb,
         selected,
         activeWorkerCount: bot.activeWorkerCount,
         dimmed,
@@ -1421,7 +1511,13 @@ export class StageRenderer {
         desk.workerOffset[0],
         redactMode
       );
-      if (prop) deskProps.push(prop);
+      if (prop) {
+        if (seat) {
+          prop.screenX = sx + (seat.facing === 'right' ? 33 : -57) * vt.scale;
+          prop.screenY -= 13 * vt.scale;
+        }
+        deskProps.push(prop);
+      }
     });
 
     const workerSpec = CHARACTER_SPECS.worker_helper;
@@ -1565,7 +1661,11 @@ export class StageRenderer {
     }
 
     // Y-sort strictly by (footY, zBias)
-    actors.sort((a, b) => a.footY - b.footY || a.zBias - b.zBias);
+    // Project raised seats back onto the floor for this comparison. Drags float above the room.
+    const depthOf = (actor: ActorRenderItem) =>
+      floorDepth(actor.footY, actor.seat ? SEAT_HEIGHT : 0);
+    actors.sort((a, b) => Number(Boolean(a.isDragging)) - Number(Boolean(b.isDragging))
+      || depthOf(a) - depthOf(b) || a.zBias - b.zBias);
     botOverlays.sort((a, b) => a.screenY - b.screenY || a.botId.localeCompare(b.botId));
 
     // Team Zones Floor Overlay (drawn beneath desks, collab overlay, and actors)
@@ -1615,15 +1715,30 @@ export class StageRenderer {
       ctx.restore();
     }
 
+    // RPG unlockable pixel desk props on each bot's desk surface
+    this.paintRpgDeskProps(
+      ctx,
+      vt,
+      orderedBots,
+      layout.botDesks,
+      desktopPoints,
+      input.rpgProfiles,
+      elapsedSecs,
+      filterSet
+    );
+
     // Paint actors
     for (const actor of actors) {
       const [fx, fy] = designToScreen(vt, actor.footX, actor.footY);
-      const shadowW = (actor.isWorker ? 40 : 56) * vt.scale;
+      const shadowW = (actor.isWorker ? 40 : actor.seat ? 46 : 56) * vt.scale;
       const shadowH = (actor.isWorker ? 12 : 16) * vt.scale;
       const sx = fx - shadowW * 0.5;
       const sy = fy - shadowH * 0.45;
 
       ctx.save();
+      if (bgImg && !customBgUrl && !actor.isDragging) {
+        clipFurniture(ctx, vt, theme.id, actor.footX, depthOf(actor), actor.seat);
+      }
       if (actor.dimmed) {
         ctx.globalAlpha = 0.24;
       }
@@ -1687,9 +1802,15 @@ export class StageRenderer {
         ctx.stroke();
       }
 
-      drawRoundedRect(ctx, sx, sy, shadowW, shadowH, 12);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
-      ctx.fill();
+      ctx.save();
+      ctx.translate(fx, fy);
+      ctx.scale(shadowW * 0.6, shadowH * 0.64);
+      const shadow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      shadow.addColorStop(0, 'rgba(24, 13, 21, 0.54)');
+      shadow.addColorStop(1, 'rgba(24, 13, 21, 0)');
+      ctx.fillStyle = shadow;
+      ctx.fillRect(-1, -1, 2, 2);
+      ctx.restore();
 
       if (actor.isOwner) {
         this.paintOwnerAvatar(
@@ -1745,6 +1866,15 @@ export class StageRenderer {
           ctx.strokeStyle = actor.selected ? '#38bdf8' : 'rgba(248, 250, 252, 0.85)';
           ctx.stroke();
         } else {
+          if (actor.seat) {
+            ctx.beginPath();
+            ctx.ellipse(fx, fy - sb[3] * 0.42, sb[2] * 0.6, sb[3] * 0.46, 0, 0, 2 * Math.PI);
+            ctx.clip();
+          }
+          if (actor.mirror) {
+            ctx.translate(fx * 2, 0);
+            ctx.scale(-1, 1);
+          }
           ctx.drawImage(spriteImg, sb[0], sb[1], sb[2], sb[3]);
         }
       } else {
@@ -1794,20 +1924,10 @@ export class StageRenderer {
       vt,
       orderedBots,
       layout.botDesks,
+      desktopPoints,
       motion,
       atmospherePhase,
       displayTimestampMs,
-      elapsedSecs,
-      filterSet
-    );
-
-    // RPG unlockable pixel desk props on each bot's desk surface
-    this.paintRpgDeskProps(
-      ctx,
-      vt,
-      orderedBots,
-      layout.botDesks,
-      input.rpgProfiles,
       elapsedSecs,
       filterSet
     );
@@ -1890,18 +2010,41 @@ export class StageRenderer {
     const npScale = isCrowdedStage ? uiScale * 0.9 : uiScale;
     const boxWScale = isCrowdedStage ? 0.9 : 1;
     const nextHitBoxes: HitBox[] = [];
+    for (const overlay of botOverlays) obstacles.push(overlay.spriteRect);
     for (const overlay of botOverlays) {
-      obstacles.push(overlay.spriteRect);
       const boxW = Math.max(96 * boxWScale, Math.min(148 * boxWScale, 138 * vt.scale * boxWScale));
-      const left = Math.max(bgLeft + 4, Math.min(bgRight - boxW - 4, overlay.screenX - boxW * 0.5));
+      let left = Math.max(bgLeft + 4, Math.min(bgRight - boxW - 4, overlay.screenX - boxW * 0.5));
       const spriteSpan = Math.max(26 * uiScale, overlay.screenY - overlay.spriteTopY);
       const spacerH = spriteSpan + 2 * npScale;
       const hasCallout = overlay.status.kind === 'NeedsOwner';
       const calloutH = hasCallout ? 20 * npScale : 0;
       const pillH = overlay.taskTitle ? 38 * npScale : 24 * npScale;
       const estHeight = spacerH + pillH + calloutH;
-      const desiredTop = overlay.spriteTopY - (hasCallout ? 20 * npScale : 0);
-      const top = Math.max(bgTop + 4, Math.min(bgBottom - estHeight - 4, desiredTop));
+      let top = Math.max(bgTop + 4, Math.min(bgBottom - estHeight - 4, overlay.spriteTopY - calloutH));
+      if (overlay.seated) {
+        // Prefer above the chair, then below or slightly off-centre. Score
+        // against every face, including actors later in the paint order.
+        const extra = overlay.isMvp || overlay.machine || overlay.rpgLevel || overlay.stuckMinutes
+          ? 17 * npScale : 0;
+        const height = pillH + calloutH + extra;
+        const center = left;
+        let best = Infinity;
+        for (const above of [true, false]) {
+          const y = above ? overlay.spriteTopY - height - 3 : overlay.screenY + 8 * npScale;
+          if (y < bgTop + 3 || y + height > bgBottom - 3) continue;
+          for (const offset of [0, -0.18, 0.18, -0.36, 0.36]) {
+            const x = Math.max(bgLeft + 4, Math.min(bgRight - boxW - 4, center + boxW * offset));
+            const rect: Rect = [x - 2, y - 2, boxW + 4, height + 4];
+            let score = Math.abs(x - center) + (above ? 0 : boxW * 0.3);
+            for (const ob of obstacles) score += rectOverlapArea(rect, ob);
+            if (score < best) {
+              best = score;
+              left = x;
+              top = y + extra;
+            }
+          }
+        }
+      }
 
       ctx.save();
       if (overlay.dimmed) ctx.globalAlpha = 0.24;
@@ -1909,10 +2052,10 @@ export class StageRenderer {
       if (overlay.isMvp) {
         const crownW = 20 * npScale;
         const crownH = 16 * npScale;
-        const crownX = hasCallout
+        const crownX = overlay.seated ? left + (boxW - crownW) / 2 : hasCallout
           ? Math.min(bgRight - crownW - 4, overlay.spriteRect[0] + overlay.spriteRect[2] - 4 * npScale)
           : overlay.screenX - crownW * 0.5;
-        const crownY = Math.max(bgTop + 3, overlay.spriteTopY - crownH - (hasCallout ? 2 : 3) * npScale);
+        const crownY = Math.max(bgTop + 3, (overlay.seated ? top : overlay.spriteTopY) - crownH - (hasCallout ? 2 : 3) * npScale);
         drawRoundedRect(ctx, crownX, crownY, crownW, crownH, 6 * npScale);
         ctx.fillStyle = 'rgba(250, 204, 21, 0.96)';
         ctx.fill();
@@ -1947,7 +2090,7 @@ export class StageRenderer {
         obstacles.push([left, top, boxW, calloutH]);
       }
 
-      const pillTop = top + calloutH + spacerH;
+      const pillTop = top + calloutH + (overlay.seated ? 0 : spacerH);
       obstacles.push([left, pillTop, boxW, pillH]);
 
       drawRoundedRect(ctx, left, pillTop, boxW, pillH, 8 * npScale);
@@ -2011,6 +2154,7 @@ export class StageRenderer {
         );
       }
 
+      const badgeTop = overlay.seated ? top : pillTop;
       let hasLvBadge = false;
       let lvYPos = pillTop;
       let lvRightEdge = left;
@@ -2033,7 +2177,7 @@ export class StageRenderer {
         const lvW = Math.max(24 * npScale, ctx.measureText(cornerBadge.text).width + 8 * npScale);
         const lvH = 13 * npScale;
         const lvX = left + 2 * npScale;
-        const lvY = Math.max(bgTop + 3, pillTop - lvH - 2 * npScale);
+        const lvY = Math.max(bgTop + 3, badgeTop - lvH - 2 * npScale);
         drawRoundedRect(ctx, lvX, lvY, lvW, lvH, 5 * npScale);
         ctx.fillStyle = cornerBadge.fill;
         ctx.fill();
@@ -2058,7 +2202,7 @@ export class StageRenderer {
         const desiredStuckX = left + boxW - stuckW - 2 * npScale;
         const overlapsLevel = hasLvBadge && desiredStuckX < lvRightEdge;
         let stuckX = desiredStuckX;
-        let stuckY = Math.max(bgTop + 3, pillTop - stuckH - 2 * npScale);
+        let stuckY = Math.max(bgTop + 3, badgeTop - stuckH - 2 * npScale);
         if (overlapsLevel) {
           const aboveLvY = lvYPos - stuckH - 2 * npScale;
           if (aboveLvY >= bgTop + 3) {
@@ -2084,6 +2228,13 @@ export class StageRenderer {
       ctx.restore();
 
       // Click hitbox covers both sprite and nameplate
+      if (overlay.seated) {
+        nextHitBoxes.push(
+          { botId: overlay.botId, rect: overlay.spriteRect },
+          { botId: overlay.botId, rect: [left, top, boxW, calloutH + pillH] }
+        );
+        continue;
+      }
       const hbLeft = Math.min(overlay.spriteRect[0], left);
       const hbTop = Math.min(overlay.spriteRect[1], top);
       const hbRight = Math.max(overlay.spriteRect[0] + overlay.spriteRect[2], left + boxW);
@@ -2095,9 +2246,26 @@ export class StageRenderer {
     }
     this.hitBoxes = nextHitBoxes;
 
+    this.paintStageEvents(ctx, input, theme, vt, obstacles);
+    ctx.restore();
+  }
+
+  private paintStageEvents(
+    ctx: CanvasRenderingContext2D, input: StageRenderInput, theme: ThemeConfig,
+    vt: ViewportTransform, obstacles: Rect[]
+  ): void {
+    const { motion, redactMode } = input;
+    const locale = input.locale ?? 'en';
+    const s = tStrings(locale);
+    const uiScale = Math.max(0.76, Math.min(1.18, vt.scale));
+    const bgW = vt.designW * vt.scale;
+    const bgLeft = vt.originX, bgTop = vt.originY;
+    const bgRight = bgLeft + bgW, bgBottom = bgTop + vt.designH * vt.scale;
+
     // Boss Raid & Pomodoro Co-op layer (suppressed during replay, terrarium, broadcast, theater, or bossRaidMode=off)
     if (input.bossRaid && !input.bossRaidSuppressed) {
       this.bossHitRect = paintBossRaidLayer(ctx, vt, theme, input.bossRaid, {
+        projectSource: this.is3D ? (x, z) => this.scene!.orbit.project(x, z + 26, 92) : undefined,
         locale,
         uiScale,
         fontFamily: CANVAS_FONT_FAMILY,
@@ -2117,7 +2285,9 @@ export class StageRenderer {
     // Speech bubbles (max 5, obstacle-avoiding)
     for (const bubble of motion.bubbles.slice(0, MAX_BUBBLES)) {
       const [ax, ay] = motion.bubbleAnchorPos(bubble);
-      const [sx, sy] = designToScreen(vt, ax, ay);
+      const [sx, sy] = this.is3D
+        ? designToScreen(vt, ...this.scene!.orbit.project(ax, ay, 60))
+        : designToScreen(vt, ax, ay);
       const text = redactMode ? bubble.redactedText : bubble.normalText;
       const estW = estimateBubbleWidth(text);
       const estH = 26;
@@ -2150,7 +2320,6 @@ export class StageRenderer {
       this.paintMilestoneBanner(ctx, vt, bgW, motion.milestoneBanner, s.milestoneBannerText(motion.milestoneBanner.count), uiScale);
     }
 
-    ctx.restore();
   }
 
   private paintAtmosphereOverlay(
@@ -2314,6 +2483,7 @@ export class StageRenderer {
     vt: ViewportTransform,
     orderedBots: readonly BotState[],
     botDesks: ReadonlyMap<string, { x: number; y: number; workerOffset: [number, number] }>,
+    desktopPoints: ReadonlyMap<string, [number, number]>,
     motion: MotionDirector,
     phase: AtmospherePhase,
     displayTimestampMs: number,
@@ -2332,8 +2502,9 @@ export class StageRenderer {
       // Steaming coffee mug for Working bots during sunset or night
       if (bot.status.kind === 'Working' && (phase === 'sunset' || phase === 'night')) {
         const sideSign = desk.workerOffset[0] > 0 ? -1 : 1;
-        const mx = sx + sideSign * 30 * s;
-        const my = sy - 10 * s;
+        const point = desktopPoints.get(bot.id);
+        const mx = point ? point[0] + sideSign * 16 * vt.scale : sx + sideSign * 30 * s;
+        const my = point ? point[1] - 4 * vt.scale : sy - 10 * s;
         ctx.save();
         ctx.globalAlpha = dimmedAlpha;
         // Mug body
@@ -3263,6 +3434,7 @@ export class StageRenderer {
     vt: ViewportTransform,
     orderedBots: readonly BotState[],
     botDesks: ReadonlyMap<string, { x: number; y: number; workerOffset: [number, number] }>,
+    desktopPoints: ReadonlyMap<string, [number, number]>,
     rpgProfiles: Readonly<Record<string, BotRpgProfile>> | undefined,
     elapsedSecs: number,
     filterSet: ReadonlySet<string> | null
@@ -3278,8 +3450,9 @@ export class StageRenderer {
       const [sx, sy] = designToScreen(vt, desk.x, desk.y);
       // Place prop on opposite side of the desk from workerOffset & coffee mug
       const sideSign = desk.workerOffset[0] > 0 ? 1 : -1;
-      const px = sx + sideSign * 31 * s;
-      const py = sy - 11 * s;
+      const point = desktopPoints.get(bot.id);
+      const px = point ? point[0] : sx + sideSign * 31 * s;
+      const py = point ? point[1] - 5 * vt.scale : sy - 11 * s;
       const dimmedAlpha = filterSet !== null && !filterSet.has(bot.id) ? 0.24 : 1;
 
       ctx.save();
@@ -3475,6 +3648,8 @@ export class StageRenderer {
     this.canvas.removeEventListener('pointercancel', this.handlePointerCancel);
     this.canvas.removeEventListener('pointerleave', this.handlePointerLeave);
     this.canvas.removeEventListener('wheel', this.handleWheel);
+    this.scene?.dispose();
+    this.scene = null;
     this.imageCache.clear();
     this.bgCacheCanvas = null;
     this.bgCacheCtx = null;

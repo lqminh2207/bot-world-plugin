@@ -535,6 +535,7 @@ export function classifyRaidAttackEvent(
 }
 
 export function resolveBossAnchorDesignPos(theme: ThemeConfig): [number, number] {
+  if (theme.raidAnchor) return theme.raidAnchor;
   switch (theme.id) {
     case 'corporate_office':
       return [505, 192];
@@ -1469,6 +1470,7 @@ export function paintBossRaidLayer(
     locale: UiLocale;
     uiScale: number;
     fontFamily: string;
+    projectSource?: (x: number, y: number) => [number, number];
   }
 ): Rect | null {
   const s = tStrings(opts.locale);
@@ -1479,7 +1481,9 @@ export function paintBossRaidLayer(
   for (const beam of engine.beams.slice(0, MAX_ATTACK_BEAMS)) {
     const t = Math.max(0, Math.min(1, beam.age / Math.max(0.01, beam.ttl)));
     const alpha = 1 - t;
-    const [fx, fy] = toScreen(vt, beam.fromX, beam.fromY);
+    const [fx, fy] = opts.projectSource
+      ? toScreen(vt, ...opts.projectSource(beam.fromX, beam.fromY))
+      : toScreen(vt, beam.fromX, beam.fromY);
     const [tx, ty] = toScreen(vt, beam.toX, beam.toY);
 
     ctx.save();

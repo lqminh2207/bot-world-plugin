@@ -34,6 +34,16 @@ Complete reference for plugin settings, keyboard shortcuts, Bot RPG mechanics, s
 
 ---
 
+## Office camera
+
+The panel and editor start in 3D when WebGL2 is available. Use **3D** beside the zoom controls to switch between the 3D room and the illustrated office. This choice lasts for the current view. Custom backgrounds, custom avatars and Git History Theater use the illustrated office.
+
+Use **⛶** beside the 3D button in the editor to fill the window with the office. Press **Esc** to restore the sidebar and timeline.
+
+The opening camera follows the isometric artwork for each theme. Spare chairs remain visible until the team exceeds the room’s seating capacity. Larger teams use a compact desk layout.
+
+Drag empty space to orbit and tilt. Use the wheel or **+** and **−** to zoom. Hold **Shift** while dragging to pan a zoomed view. Click a pet or its name to select it. In the editor, dragging a pet in 3D moves its workstation. Both views share saved desk coordinates.
+
 ## Complete Keyboard Shortcuts
 
 All shortcuts work outside text inputs in both the Sidebar Panel and `.botworld` Office Board (`Space` applies to `.botworld` Replay; `WASD` / `Arrow` keys apply while Owner Avatar Roaming is active).
@@ -55,7 +65,7 @@ All shortcuts work outside text inputs in both the Sidebar Panel and `.botworld`
 | `K` | Hand Coffee to nearby bot (`+10 XP`, 3s cooldown) | Panel & `.botworld` |
 | `N` | Focus urgent (`Needs You` / `Error`) or active bot (Focus Spotlight) | Panel & `.botworld` |
 | `F` | Toggle Follow Cam on selected bot | Panel & `.botworld` |
-| `0` | Reset camera zoom & pan | Panel & `.botworld` |
+| `0` | Reset camera angle, zoom and pan | Panel & `.botworld` |
 | `/` | Focus bot search input | Panel & `.botworld` |
 | `C` | Toggle 24h collaboration network overlay | Panel & `.botworld` |
 | `Z` | Toggle `.botworld` Team Zones floor overlay | Panel & `.botworld` |
